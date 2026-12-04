@@ -1,4 +1,5 @@
 import json
+import threading
 import uuid
 from io import BytesIO
 from datetime import datetime, timedelta
@@ -11,6 +12,7 @@ import streamlit as st
 
 from config.settings import load_app_config, load_websites, save_websites
 from views.dashboard import render_dashboard
+from views.slo import render_settings_page, render_slo_page
 from analytics.insights import parse_check_time
 
 from database.db import (
@@ -20,7 +22,6 @@ from database.db import (
 )
 from monitoring.monitor import run_all_checks, run_single_check
 from monitoring.performance import execute_http_load, valid_performance_url
-from notifications.telegram_bot import send_test_message
 
 
 # =========================================================
@@ -31,7 +32,7 @@ st.set_page_config(
     page_title="Website Monitoring",
     page_icon="🌐",
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="expanded",
 )
 
 init_db()
@@ -45,10 +46,18 @@ cfg = load_app_config()
 st.markdown(
     """
     <style>
+    header[data-testid="stHeader"] {
+        height: 2rem;
+        min-height: 2rem;
+        background: transparent;
+    }
+
     .block-container {
-        padding-top: 1.7rem;
-        padding-bottom: 2.5rem;
-        max-width: 1500px;
+        padding-top: 0.55rem;
+        padding-bottom: 0.8rem;
+        padding-left: 1.2rem;
+        padding-right: 1.2rem;
+        max-width: 1760px;
     }
 
     [data-testid="stSidebar"] {
@@ -56,50 +65,96 @@ st.markdown(
     }
 
     [data-testid="stSidebar"] .block-container {
-        padding-top: 1.5rem;
+        padding-top: 0.8rem;
     }
 
-    .main-header {
-        padding: 1.25rem 1.4rem;
-        border: 1px solid rgba(128, 128, 128, 0.20);
-        border-radius: 16px;
-        margin-bottom: 1.2rem;
-        background: linear-gradient(
-            115deg,
-            rgba(40, 110, 180, 0.15),
-            rgba(40, 110, 180, 0.035)
-        );
+    .sidebar-brand {
+        padding: 0.55rem 0.7rem;
+        border-radius: 10px;
+        margin-bottom: 0.5rem;
+        border: 1px solid rgba(40, 110, 180, 0.25);
+        background: linear-gradient(115deg, rgba(40, 110, 180, 0.16), rgba(40, 110, 180, 0.04));
     }
 
-    .main-header h1 {
-        margin: 0;
-        padding: 0;
-        font-size: 2rem;
+    .sidebar-brand-title {
+        font-size: 1.05rem;
         font-weight: 750;
-        letter-spacing: -0.035em;
+        margin: 0;
+        line-height: 1.2;
     }
 
-    .main-header p {
-        margin: 0.45rem 0 0 0;
+    .sidebar-brand-sub {
+        font-size: 0.74rem;
         opacity: 0.72;
-        font-size: 0.96rem;
+        margin: 0.15rem 0 0 0;
+        line-height: 1.2;
     }
 
-    .section-heading {
-        font-size: 1.15rem;
-        font-weight: 700;
-        margin: 0.35rem 0 0.7rem 0;
+    /* Tighter vertical gaps and container padding for zero-scroll 9-chart view */
+    section.main [data-testid="stVerticalBlock"] {
+        gap: 0.35rem;
     }
 
-    div[data-testid="stMetric"] {
-        border: 1px solid rgba(128, 128, 128, 0.20);
-        padding: 0.9rem 1rem;
-        border-radius: 13px;
+    section.main [data-testid="stVerticalBlockBorderWrapper"] > div {
+        padding: 0.38rem 0.55rem;
+    }
+
+    .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.4rem;
+        margin: 0.1rem 0 0.15rem 0;
+    }
+
+    .kpi-pill {
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        border-radius: 8px;
+        padding: 0.28rem 0.55rem;
         background: rgba(128, 128, 128, 0.045);
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.35rem;
     }
 
-    div[data-testid="stMetricLabel"] {
+    .kpi-pill-label {
+        font-size: 0.74rem;
         font-weight: 600;
+        opacity: 0.78;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .kpi-pill-val {
+        font-size: 0.98rem;
+        font-weight: 750;
+        white-space: nowrap;
+    }
+
+    .chart-card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.4rem;
+        margin: 0 0 0.1rem 0;
+        line-height: 1.15;
+    }
+
+    .chart-card-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .chart-card-sub {
+        font-size: 0.69rem;
+        opacity: 0.66;
+        margin: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     div[data-testid="stTabs"] button {
@@ -121,6 +176,36 @@ st.markdown(
     div.stFormSubmitButton > button {
         border-radius: 9px;
         font-weight: 600;
+    }
+
+    /* Left sidebar navigation menu styling */
+    [data-testid="stSidebar"] div[role="radiogroup"] {
+        gap: 0.3rem;
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] > label {
+        width: 100%;
+        padding: 0.55rem 0.85rem;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+        cursor: pointer;
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+        background: rgba(40, 110, 180, 0.10);
+        border-color: rgba(40, 110, 180, 0.22);
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+        background: rgba(40, 110, 180, 0.18);
+        border-color: rgba(40, 110, 180, 0.45);
+        font-weight: 600;
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
+        display: none;
     }
 
     </style>
@@ -199,100 +284,256 @@ def create_excel_file(dataframe):
 
 
 # =========================================================
-# HEADER
+# BACKGROUND MONITORING RUNNER
 # =========================================================
 
-st.markdown(
-    """
-    <div class="main-header">
-        <h1>🌐 Website Monitoring</h1>
-        <p>
-            Pemantauan ketersediaan website, waktu respons HTTP,
-            dan simulasi alur pengguna melalui browser.
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+MENU_ITEMS = [
+    "📊 Dashboard",
+    "🎯 Sasaran Layanan (SLO)",
+    "🖥️ Kelola Website",
+    "🧾 Riwayat Pengujian",
+    "🧪 Uji Performa",
+    "⚙️ Pengaturan",
+]
+
+
+def _get_monitoring_job() -> dict:
+    if "monitoring_job" not in st.session_state:
+        st.session_state["monitoring_job"] = {
+            "lock": threading.Lock(),
+            "running": False,
+            "stop_requested": False,
+            "stopped": False,
+            "finished": False,
+            "error": None,
+            "results": [],
+            "completed": 0,
+            "total": 0,
+            "current_website": "",
+            "mode": "all",
+            "stop_event": None,
+        }
+    return st.session_state["monitoring_job"]
+
+
+def _start_monitoring_job(mode: str, website_id: str | None = None, total_count: int = 1, website_name: str = "") -> None:
+    job = _get_monitoring_job()
+    lock = job["lock"]
+    with lock:
+        if job["running"]:
+            return
+        stop_event = threading.Event()
+        job["running"] = True
+        job["stop_requested"] = False
+        job["stopped"] = False
+        job["finished"] = False
+        job["error"] = None
+        job["results"] = []
+        job["completed"] = 0
+        job["total"] = max(int(total_count), 1)
+        job["current_website"] = website_name
+        job["mode"] = mode
+        job["stop_event"] = stop_event
+
+    st.session_state.pop("monitoring_status_msg", None)
+
+    def _worker():
+        try:
+            if mode == "all":
+                def _on_progress(completed, total, site):
+                    with lock:
+                        job["completed"] = completed
+                        job["total"] = max(total, 1)
+                        job["current_website"] = site.get("name", "")
+
+                results = run_all_checks(
+                    stop_event=stop_event,
+                    progress_callback=_on_progress,
+                )
+                with lock:
+                    job["results"] = results
+                    job["completed"] = len(results)
+            else:
+                result = run_single_check(website_id)
+                with lock:
+                    job["results"] = [result]
+                    job["completed"] = 1
+        except Exception as exc:
+            with lock:
+                job["error"] = str(exc)
+        finally:
+            with lock:
+                job["stopped"] = stop_event.is_set()
+                job["running"] = False
+                job["finished"] = True
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 # =========================================================
-# SIDEBAR — KONTROL MONITORING
+# SIDEBAR — MENU & KONTROL MONITORING
 # =========================================================
+
+monitoring_job = _get_monitoring_job()
+with monitoring_job["lock"]:
+    is_monitoring_running = bool(monitoring_job["running"])
 
 with st.sidebar:
-    st.markdown("## ⚙️ Kontrol Monitoring")
-    interval = cfg.get("monitoring_interval", 300)
-    st.caption(f"Interval worker: setiap {interval} detik")
-
-    if st.button(
-        "▶ Jalankan Semua Pengecekan",
-        use_container_width=True,
-        key="btn_run_all_monitoring",
-    ):
-        with st.spinner("Memeriksa seluruh website aktif..."):
-            try:
-                results = run_all_checks()
-                st.success(f"Pengecekan selesai. {len(results)} website diproses.")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Monitoring gagal: {exc}")
+    st.markdown(
+        """
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-title">🌐 Website Monitoring</div>
+            <div class="sidebar-brand-sub">HTTP & Browser Workflow Monitor</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown("##### 📌 Menu")
+    if st.session_state.get("active_menu") not in MENU_ITEMS:
+        st.session_state["active_menu"] = MENU_ITEMS[0]
+    selected_menu = st.radio(
+        "Menu Navigasi",
+        MENU_ITEMS,
+        key="active_menu",
+        label_visibility="collapsed",
+    )
 
     st.divider()
-    st.markdown("### 🔎 Cek Website Tertentu")
 
-    active_websites = [
-        site for site in load_websites()
-        if site.get("enabled", True)
-    ]
+    @st.fragment(run_every=1 if is_monitoring_running else None)
+    def render_monitoring_controls():
+        job = _get_monitoring_job()
+        lock = job["lock"]
+        with lock:
+            running = job["running"]
+            stop_requested = job["stop_requested"]
+            finished = job["finished"]
+            stopped = job["stopped"]
+            error = job["error"]
+            results = list(job["results"])
+            completed = job["completed"]
+            total = job["total"]
+            current_website = job["current_website"]
+            mode = job["mode"]
+            stop_event = job["stop_event"]
 
-    if active_websites:
-        website_options = {
-            site["id"]: site["name"] for site in active_websites
-        }
+        if finished and not running:
+            with lock:
+                job["finished"] = False
 
-        selected_website_id = st.selectbox(
-            "Pilih website",
-            options=list(website_options.keys()),
-            format_func=lambda site_id: website_options[site_id],
-            key="single_website_selector",
-        )
+            if error:
+                st.session_state["monitoring_status_msg"] = (
+                    "error",
+                    f"Monitoring gagal: {error}",
+                )
+            elif stopped:
+                st.session_state["monitoring_status_msg"] = (
+                    "warning",
+                    f"Monitoring dihentikan. {len(results)} dari {total} website telah diperiksa.",
+                )
+            elif mode == "single" and results:
+                single_result = results[0]
+                st.session_state["last_single_result"] = single_result
+                st.session_state["monitoring_status_msg"] = (
+                    "success",
+                    f"Pengecekan {single_result.get('website_name', 'website')} selesai. "
+                    "Hasil ditampilkan pada menu Dashboard.",
+                )
+            else:
+                st.session_state["monitoring_status_msg"] = (
+                    "success",
+                    f"Pengecekan selesai. {len(results)} website diproses.",
+                )
+            st.rerun()
+
+        st.markdown("## ⚙️ Kontrol Monitoring")
+        interval = cfg.get("monitoring_interval", 300)
+        st.caption(f"Interval worker: setiap {interval} detik")
+
+        active_websites = [
+            site for site in load_websites()
+            if site.get("enabled", True)
+        ]
 
         if st.button(
-            "Periksa Website Terpilih",
+            "▶ Jalankan Semua Pengecekan",
             use_container_width=True,
-            key="btn_run_single_monitoring",
+            key="btn_run_all_monitoring",
+            disabled=running or not active_websites,
         ):
-            with st.spinner("Sedang memeriksa website..."):
-                try:
-                    result = run_single_check(selected_website_id)
-                    st.session_state["last_single_result"] = result
-                    st.success(
-                        f"Pengecekan {result.get('website_name', 'website')} selesai. "
-                        "Hasil ditampilkan pada tab Dashboard."
-                    )
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Gagal memeriksa website: {exc}")
-    else:
-        st.info("Belum ada website aktif.")
+            _start_monitoring_job(
+                mode="all",
+                total_count=len(active_websites),
+                website_name=active_websites[0].get("name", "") if active_websites else "",
+            )
+            st.rerun()
 
-    st.divider()
-    st.markdown("### 📨 Notifikasi")
-
-    if st.button(
-        "Tes Notifikasi Telegram",
-        use_container_width=True,
-        key="btn_test_telegram",
-    ):
-        try:
-            success, message = send_test_message()
-            if success:
-                st.success(message)
+        if running:
+            progress_value = min(completed / max(total, 1), 1.0)
+            st.progress(progress_value)
+            if stop_requested:
+                st.caption("Menghentikan monitoring setelah website saat ini selesai...")
+            elif current_website:
+                st.caption(f"Memeriksa ({completed}/{total}): {current_website}")
             else:
-                st.error(message)
-        except Exception as exc:
-            st.error(f"Gagal mengirim tes Telegram: {exc}")
+                st.caption("Memulai pemeriksaan website...")
+
+            if st.button(
+                "⏹ Stop Monitoring",
+                type="primary",
+                use_container_width=True,
+                key="btn_stop_monitoring",
+                disabled=stop_requested,
+            ):
+                if stop_event is not None:
+                    stop_event.set()
+                with lock:
+                    job["stop_requested"] = True
+                st.rerun(scope="fragment")
+
+        status_msg = st.session_state.get("monitoring_status_msg")
+        if status_msg and not running:
+            level, text = status_msg
+            if level == "success":
+                st.success(text)
+            elif level == "warning":
+                st.warning(text)
+            else:
+                st.error(text)
+
+        st.divider()
+        st.markdown("### 🔎 Cek Website Tertentu")
+
+        if active_websites:
+            website_options = {
+                site["id"]: site["name"] for site in active_websites
+            }
+
+            selected_website_id = st.selectbox(
+                "Pilih website",
+                options=list(website_options.keys()),
+                format_func=lambda site_id: website_options[site_id],
+                key="single_website_selector",
+                disabled=running,
+            )
+
+            if st.button(
+                "Periksa Website Terpilih",
+                use_container_width=True,
+                key="btn_run_single_monitoring",
+                disabled=running,
+            ):
+                _start_monitoring_job(
+                    mode="single",
+                    website_id=selected_website_id,
+                    total_count=1,
+                    website_name=website_options[selected_website_id],
+                )
+                st.rerun()
+        else:
+            st.info("Belum ada website aktif.")
+
+    render_monitoring_controls()
 
     st.divider()
     st.caption(
@@ -309,27 +550,30 @@ registered_websites = load_websites()
 
 
 # =========================================================
-# NAVIGASI UTAMA
+# HALAMAN UTAMA (DIKENDALIKAN MENU KIRI)
 # =========================================================
 
-tab_dashboard, tab_websites, tab_history, tab_performance = st.tabs(
-    ["📊 Dashboard", "🖥️ Kelola Website", "🧾 Riwayat Pengujian", "🧪 Uji Performa"]
-)
-
-
 # =========================================================
-# TAB 1 — DASHBOARD
+# MENU 1 — DASHBOARD
 # =========================================================
 
-with tab_dashboard:
+if selected_menu == "📊 Dashboard":
     render_dashboard()
+
+
+# =========================================================
+# MENU 2 — SASARAN LAYANAN (SLO)
+# =========================================================
+
+elif selected_menu == "🎯 Sasaran Layanan (SLO)":
+    render_slo_page()
 
 
 # =========================================================
 # TAB 2 — KELOLA WEBSITE
 # =========================================================
 
-with tab_websites:
+elif selected_menu == "🖥️ Kelola Website":
     st.markdown("## Pengelolaan Website")
     st.caption(
         "Tambahkan website baru, ubah pengaturan, atau hapus website "
@@ -444,12 +688,22 @@ with tab_websites:
                         st.error("URL website tidak valid.")
                     else:
                         updated_websites = load_websites()
+                        clean_edit_url = edit_url.strip()
                         for site in updated_websites:
                             if site["id"] == selected_edit_id:
+                                old_url = site.get("url", "")
                                 site["name"] = edit_name.strip()
-                                site["url"] = edit_url.strip()
+                                site["url"] = clean_edit_url
                                 site["threshold_seconds"] = float(edit_threshold)
                                 site["enabled"] = edit_enabled
+                                workflow = site.get("workflow")
+                                if (
+                                    isinstance(workflow, list)
+                                    and workflow
+                                    and workflow[0].get("action") == "open"
+                                    and workflow[0].get("url") in (old_url, "")
+                                ):
+                                    workflow[0]["url"] = clean_edit_url
                                 break
 
                         save_websites(updated_websites)
@@ -542,7 +796,7 @@ with tab_websites:
 # TAB 3 — RIWAYAT PENGUJIAN
 # =========================================================
 
-with tab_history:
+elif selected_menu == "🧾 Riwayat Pengujian":
     st.markdown("## Riwayat Pengujian")
     st.caption(
         "Catatan hasil pemeriksaan sebelumnya untuk membantu "
@@ -672,7 +926,7 @@ with tab_history:
 # TAB 4 — LOAD TESTING & STRESS TESTING
 # =========================================================
 
-with tab_performance:
+elif selected_menu == "🧪 Uji Performa":
     st.markdown("## Pengujian Performa Aplikasi")
     st.caption(
         "Uji waktu respons dan keberhasilan akses website yang terdaftar di monitoring, "
@@ -842,3 +1096,11 @@ with tab_performance:
         "menjalankan alur browser. CPU dan RAM server target memerlukan integrasi "
         "monitoring server dan tidak diukur dari dashboard ini."
     )
+
+
+# =========================================================
+# MENU 6 — PENGATURAN
+# =========================================================
+
+elif selected_menu == "⚙️ Pengaturan":
+    render_settings_page()

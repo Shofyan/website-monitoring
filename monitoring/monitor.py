@@ -158,18 +158,31 @@ def run_single_check(website_id: str) -> dict:
     return check_one_website(selected_site, cfg)
 
 
-def run_all_checks() -> list:
+def run_all_checks(stop_event=None, progress_callback=None) -> list:
     """Mengecek seluruh website yang aktif."""
 
     cfg = load_app_config()
+    active_sites = [
+        site for site in load_websites()
+        if site.get("enabled", True)
+    ]
     results = []
+    total = len(active_sites)
 
-    for site in load_websites():
+    for index, site in enumerate(active_sites, start=1):
+        if stop_event is not None and stop_event.is_set():
+            break
 
-        if not site.get("enabled", True):
-            continue
+        if progress_callback is not None:
+            progress_callback(index - 1, total, site)
 
         result = check_one_website(site, cfg)
         results.append(result)
+
+        if progress_callback is not None:
+            progress_callback(index, total, site)
+
+        if stop_event is not None and stop_event.is_set():
+            break
 
     return results

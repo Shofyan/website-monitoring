@@ -76,11 +76,15 @@ class SeedTests(unittest.TestCase):
     def test_bogor_seed_catalog_contains_the_20_requested_distinct_urls(self):
         seed_database()
         sites = load_websites()
-        hosts = ["", "ppid.", "opendata.", "jdih.", "aspirasi.", "setda.", "setwan.",
-                 "inspektorat.", "disdik.", "dinkes.", "disdukcapil.", "perizinan.",
+        hosts = ["", "ppid.", "opendata.", "jdih.", "setda.", "setwan.",
+                 "inspektorat.", "disdik.", "dinkes.", "disdukcapil.",
                  "kominfo.", "dishub.", "dinsos.", "disnaker.", "dpupr.",
                  "disparbud.", "dlh.", "bkpsdm."]
-        self.assertEqual({site["url"] for site in sites}, {f"https://{host}kotabogor.go.id/" for host in hosts})
+        expected_urls = {f"https://{host}kotabogor.go.id/" for host in hosts} | {
+            "https://sibadra.kotabogor.go.id/#/",
+            "https://perizinan.kotabogor.go.id/portal_22/",
+        }
+        self.assertEqual({site["url"] for site in sites}, expected_urls)
         self.assertEqual(len(sites), 20)
         self.assertEqual(len({site["id"] for site in sites}), 20)
         for site in sites:

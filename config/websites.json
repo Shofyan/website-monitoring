@@ -62,15 +62,15 @@
         },
         {
             "id": "website_kotabogor_aspirasi",
-            "name": "Layanan Aspirasi Warga",
-            "url": "https://aspirasi.kotabogor.go.id/",
+            "name": "Layanan Aspirasi Warga (SiBadra)",
+            "url": "https://sibadra.kotabogor.go.id/#/",
             "enabled": true,
             "threshold_seconds": 5.0,
             "workflow_enabled": true,
             "workflow": [
                 {
                     "action": "open",
-                    "url": "https://aspirasi.kotabogor.go.id/",
+                    "url": "https://sibadra.kotabogor.go.id/#/",
                     "wait_until": "load"
                 }
             ]
@@ -168,14 +168,14 @@
         {
             "id": "website_kotabogor_perizinan",
             "name": "Dinas Penanaman Modal dan PTSP (Perizinan)",
-            "url": "https://perizinan.kotabogor.go.id/",
+            "url": "https://perizinan.kotabogor.go.id/portal_22/",
             "enabled": true,
             "threshold_seconds": 5.0,
             "workflow_enabled": true,
             "workflow": [
                 {
                     "action": "open",
-                    "url": "https://perizinan.kotabogor.go.id/",
+                    "url": "https://perizinan.kotabogor.go.id/portal_22/",
                     "wait_until": "load"
                 }
             ]

@@ -1,3 +1,4 @@
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +69,27 @@ class MonitoringResultTests(unittest.TestCase):
         self.assertIsInstance(results[0], dict)
         self.assertEqual(results[0]["website_id"], self.site["id"])
         self.save_result.assert_called_once_with(results[0])
+
+    def test_all_checks_stops_early_when_stop_event_is_set(self):
+        second_site = {**self.site, "id": "site-2", "name": "Site 2"}
+        third_site = {**self.site, "id": "site-3", "name": "Site 3"}
+        self.load_websites.return_value = [self.site, second_site, third_site]
+
+        stop_event = threading.Event()
+        progress_calls = []
+
+        def on_progress(completed, total, site):
+            progress_calls.append((completed, total, site["id"]))
+            if completed == 1:
+                stop_event.set()
+
+        results = run_all_checks(stop_event=stop_event, progress_callback=on_progress)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["website_id"], self.site["id"])
+        self.assertEqual(
+            progress_calls,
+            [(0, 3, "dprd-bogor"), (1, 3, "dprd-bogor")],
+        )
 
 
 if __name__ == "__main__":
