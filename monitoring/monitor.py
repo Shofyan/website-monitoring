@@ -127,6 +127,8 @@ def check_one_website(site: dict, cfg: dict) -> dict:
                 updated_at=result["checked_at"]
             )
 
+    return result
+
 
 def run_single_check(website_id: str) -> dict:
     """Mengecek satu website berdasarkan ID."""

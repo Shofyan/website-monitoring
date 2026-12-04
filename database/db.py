@@ -1,4 +1,6 @@
 import sqlite3
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from config.settings import load_app_config, BASE_DIR
 
@@ -129,6 +131,50 @@ def get_history(limit=None):
             rows = rows[::-1]
 
     return [dict(row) for row in rows]
+
+
+def get_history_website_names():
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT website_name FROM monitoring_results ORDER BY website_name"
+        ).fetchall()
+    return [row["website_name"] for row in rows]
+
+
+def query_history(start_date, end_date, limit=100, website_name=None, search=""):
+    """Filter first, then return at most `limit` newest records and the matching count."""
+    if start_date > end_date:
+        raise ValueError("Tanggal mulai harus sebelum atau sama dengan tanggal akhir.")
+    if limit not in (25, 50, 100, 250, 500):
+        raise ValueError("Batas data harus 25, 50, 100, 250, atau 500.")
+    timezone = ZoneInfo("Asia/Jakarta")
+    start = datetime.combine(start_date, time.min, timezone).isoformat()
+    end = datetime.combine(end_date + timedelta(days=1), time.min, timezone).isoformat()
+    # Legacy timestamps without an offset use the application's Jakarta timezone.
+    checked_time = """julianday(CASE
+        WHEN instr(substr(checked_at, 11), '+') = 0
+         AND instr(substr(checked_at, 11), '-') = 0
+         AND upper(substr(checked_at, -1)) != 'Z'
+        THEN checked_at || '+07:00' ELSE checked_at END)"""
+    clauses = [f"{checked_time} >= julianday(?)", f"{checked_time} < julianday(?)"]
+    parameters = [start, end]
+    if website_name is not None:
+        clauses.append("website_name = ?")
+        parameters.append(website_name)
+    if search.strip():
+        escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        fields = ["website_name", "checked_at", "status", "message", "workflow_status", "workflow_message", "http_status"]
+        clauses.append("(" + " OR ".join(f"COALESCE({field}, '') LIKE ? ESCAPE '\\'" for field in fields) + ")")
+        parameters.extend([f"%{escaped}%"] * len(fields))
+    where = " AND ".join(clauses)
+    with get_connection() as conn:
+        conn.execute("BEGIN")
+        total = conn.execute(f"SELECT COUNT(*) FROM monitoring_results WHERE {where}", parameters).fetchone()[0]
+        rows = conn.execute(
+            f"SELECT * FROM monitoring_results WHERE {where} ORDER BY {checked_time} DESC, id DESC LIMIT ?",
+            [*parameters, limit],
+        ).fetchall()
+    return [dict(row) for row in rows], total
 
 
 

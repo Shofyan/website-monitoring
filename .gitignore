@@ -18,6 +18,7 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
+data/slo.json
 
 # Logs
 logs/

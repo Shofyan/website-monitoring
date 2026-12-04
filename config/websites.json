@@ -1,50 +1,301 @@
 {
     "websites": [
         {
-            "id": "website_1a4d29cbb82a",
-            "name": "SKM",
-            "url": "https://skm.go.id/",
+            "id": "website_kotabogor_portal",
+            "name": "Portal Utama Pemerintah Kota Bogor",
+            "url": "https://kotabogor.go.id/",
             "enabled": true,
             "threshold_seconds": 5.0,
             "workflow_enabled": true,
             "workflow": [
                 {
                     "action": "open",
-                    "url": "https://skm.go.id/",
-                    "wait_until": "load"
-                },
-                {
-                    "action": "check_url",
-                    "url": "skm.go.id"
-                }
-            ]
-        },
-        {
-            "id": "website_4cef1a6a2f3c",
-            "name": "Website DPRD Kota Bogor",
-            "url": "https://dprd.kotabogor.go.id/",
-            "enabled": true,
-            "threshold_seconds": 5.0,
-            "workflow_enabled": true,
-            "workflow": [
-                {
-                    "action": "open",
-                    "url": "https://dprd.kotabogor.go.id/",
+                    "url": "https://kotabogor.go.id/",
                     "wait_until": "load"
                 }
             ]
         },
         {
-            "id": "website_91355d203c27",
-            "name": "SKM- Survei DPRD",
-            "url": "https://skm.go.id/share/instansi/8c98f1dc-7929-4d4b-8e22-a89478565226/2",
+            "id": "website_kotabogor_ppid",
+            "name": "PPID (Pejabat Pengelola Informasi dan Dokumentasi)",
+            "url": "https://ppid.kotabogor.go.id/",
             "enabled": true,
             "threshold_seconds": 5.0,
             "workflow_enabled": true,
             "workflow": [
                 {
                     "action": "open",
-                    "url": "https://skm.go.id/share/instansi/8c98f1dc-7929-4d4b-8e22-a89478565226/2",
+                    "url": "https://ppid.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_opendata",
+            "name": "Open Data Kota Bogor",
+            "url": "https://opendata.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://opendata.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_jdih",
+            "name": "JDIH (Jaringan Dokumentasi dan Informasi Hukum)",
+            "url": "https://jdih.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://jdih.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_aspirasi",
+            "name": "Layanan Aspirasi Warga",
+            "url": "https://aspirasi.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://aspirasi.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_setda",
+            "name": "Sekretariat Daerah (Setda)",
+            "url": "https://setda.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://setda.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_setwan",
+            "name": "Sekretariat DPRD (Setwan)",
+            "url": "https://setwan.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://setwan.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_inspektorat",
+            "name": "Inspektorat Daerah",
+            "url": "https://inspektorat.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://inspektorat.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_disdik",
+            "name": "Dinas Pendidikan (Disdik)",
+            "url": "https://disdik.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://disdik.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_dinkes",
+            "name": "Dinas Kesehatan (Dinkes)",
+            "url": "https://dinkes.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://dinkes.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_disdukcapil",
+            "name": "Dinas Kependudukan dan Pencatatan Sipil (Disdukcapil)",
+            "url": "https://disdukcapil.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://disdukcapil.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_perizinan",
+            "name": "Dinas Penanaman Modal dan PTSP (Perizinan)",
+            "url": "https://perizinan.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://perizinan.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_kominfo",
+            "name": "Dinas Komunikasi dan Informatika (Diskominfo)",
+            "url": "https://kominfo.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://kominfo.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_dishub",
+            "name": "Dinas Perhubungan (Dishub)",
+            "url": "https://dishub.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://dishub.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_dinsos",
+            "name": "Dinas Sosial (Dinsos)",
+            "url": "https://dinsos.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://dinsos.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_disnaker",
+            "name": "Dinas Tenaga Kerja (Disnaker)",
+            "url": "https://disnaker.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://disnaker.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_dpupr",
+            "name": "Dinas Pekerjaan Umum dan Penataan Ruang (DPUPR)",
+            "url": "https://dpupr.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://dpupr.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_disparbud",
+            "name": "Dinas Pariwisata dan Kebudayaan (Disparbud)",
+            "url": "https://disparbud.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://disparbud.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_dlh",
+            "name": "Dinas Lingkungan Hidup (DLH)",
+            "url": "https://dlh.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://dlh.kotabogor.go.id/",
+                    "wait_until": "load"
+                }
+            ]
+        },
+        {
+            "id": "website_kotabogor_bkpsdm",
+            "name": "Badan Kepegawaian dan Pengembangan SDM (BKPSDM)",
+            "url": "https://bkpsdm.kotabogor.go.id/",
+            "enabled": true,
+            "threshold_seconds": 5.0,
+            "workflow_enabled": true,
+            "workflow": [
+                {
+                    "action": "open",
+                    "url": "https://bkpsdm.kotabogor.go.id/",
                     "wait_until": "load"
                 }
             ]

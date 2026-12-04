@@ -1,0 +1,3 @@
+[client]
+# Keep the dashboard focused on monitoring; hide deployment/developer actions.
+toolbarMode = "minimal"

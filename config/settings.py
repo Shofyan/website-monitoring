@@ -1,5 +1,6 @@
 
 import json
+import os
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -27,11 +28,18 @@ def save_json(path, data):
 
 
 def load_app_config():
-    return load_json("config.json", {})
+    config = load_json("config.json", {})
+    if os.getenv("DATABASE_PATH"):
+        config["database"] = os.environ["DATABASE_PATH"]
+    return config
+
+
+def get_websites_path():
+    return BASE_DIR / os.getenv("WEBSITES_FILE", "config/websites.json")
 
 
 def load_websites():
-    data = load_json("config/websites.json", {"websites": []})
+    data = load_json(get_websites_path(), {"websites": []})
     return data.get("websites", [])
 
 
@@ -40,4 +48,4 @@ def save_websites(websites):
         "websites": websites
     }
 
-    save_json("config/websites.json", data)
+    save_json(get_websites_path(), data)

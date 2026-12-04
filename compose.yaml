@@ -1,0 +1,54 @@
+name: website-monitoring
+
+x-app: &app
+  image: website-monitoring:local
+  pull_policy: never
+  init: true
+  environment:
+    TZ: Asia/Jakarta
+    DATABASE_PATH: /app/data/monitoring.db
+    WEBSITES_FILE: /app/data/websites.json
+    SLO_SETTINGS_FILE: /app/data/slo.json
+    SEED_DEMO: ${SEED_DEMO:-false}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+  volumes:
+    - monitoring-data:/app/data
+    - monitoring-logs:/app/logs
+    - ./config.json:/app/config.json:ro
+
+services:
+  seed:
+    <<: *app
+    build: .
+    command: ["python", "seed.py"]
+    restart: "no"
+
+  dashboard:
+    <<: *app
+    restart: unless-stopped
+    shm_size: 1gb
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["python", "worker.py"]
+    restart: unless-stopped
+    shm_size: 1gb
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+volumes:
+  monitoring-data:
+  monitoring-logs:

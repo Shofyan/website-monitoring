@@ -1,27 +1,25 @@
 import json
 import uuid
-import time
-import statistics
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
 import pandas as pd
 import plotly.express as px
-import requests
 import streamlit as st
-import math
 
 from config.settings import load_app_config, load_websites, save_websites
-from analytics.metrics import filter_history, calculate_metrics
+from views.dashboard import render_dashboard
+from analytics.insights import parse_check_time
 
 from database.db import (
-    get_history,
-    get_latest_results,
-    get_summary,
+    get_history_website_names,
+    query_history,
     init_db,
 )
 from monitoring.monitor import run_all_checks, run_single_check
+from monitoring.performance import execute_http_load, valid_performance_url
 from notifications.telegram_bot import send_test_message
 
 
@@ -33,7 +31,7 @@ st.set_page_config(
     page_title="Website Monitoring",
     page_icon="🌐",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 init_db()
@@ -166,8 +164,8 @@ def format_check_time(value):
     """Mengubah timestamp ISO menjadi format tanggal yang mudah dibaca."""
     if value is None or pd.isna(value):
         return "-"
-    timestamp = pd.to_datetime(value, errors="coerce")
-    if pd.isna(timestamp):
+    timestamp = parse_check_time(value)
+    if timestamp is None:
         return str(value)
     return timestamp.strftime("%d %b %Y, %H:%M:%S")
 
@@ -198,152 +196,6 @@ def create_excel_file(dataframe):
             worksheet.column_dimensions[column_cells[0].column_letter].width = min(max(max_length + 2, 12), 42)
     output.seek(0)
     return output.getvalue()
-
-
-def is_local_test_url(url: str) -> bool:
-    """Pengujian beban dibatasi ke localhost agar tidak membebani situs publik."""
-    try:
-        parsed = urlparse(url.strip())
-        host = (parsed.hostname or "").lower()
-        return parsed.scheme in ("http", "https") and host in ("localhost", "127.0.0.1", "::1")
-    except Exception:
-        return False
-
-
-def execute_http_load(url: str, concurrent_users: int, requests_per_user: int, timeout: int = 10):
-    """Menjalankan pengujian HTTP lokal dengan sejumlah pengguna virtual."""
-    def virtual_user(user_number):
-        results = []
-        for request_number in range(requests_per_user):
-            started = time.perf_counter()
-            try:
-                response = requests.get(
-                    url,
-                    timeout=timeout,
-                    headers={"User-Agent": "WebsiteMonitoring-LocalLoadTest/1.0"},
-                )
-                elapsed = time.perf_counter() - started
-                results.append({
-                    "user": user_number,
-                    "request": request_number + 1,
-                    "success": 200 <= response.status_code < 400,
-                    "http_status": response.status_code,
-                    "response_time": elapsed,
-                    "error": "" if 200 <= response.status_code < 400 else f"HTTP {response.status_code}",
-                })
-            except requests.RequestException as exc:
-                elapsed = time.perf_counter() - started
-                results.append({
-                    "user": user_number,
-                    "request": request_number + 1,
-                    "success": False,
-                    "http_status": None,
-                    "response_time": elapsed,
-                    "error": str(exc)[:180],
-                })
-        return results
-
-    started_all = time.perf_counter()
-    all_results = []
-    with ThreadPoolExecutor(max_workers=concurrent_users) as executor:
-        futures = [executor.submit(virtual_user, user) for user in range(1, concurrent_users + 1)]
-        for future in as_completed(futures):
-            all_results.extend(future.result())
-    total_duration = time.perf_counter() - started_all
-
-    response_times = [item["response_time"] for item in all_results]
-    success_count = sum(1 for item in all_results if item["success"])
-    failed_count = len(all_results) - success_count
-    sorted_times = sorted(response_times)
-    p95_index = min(
-        len(sorted_times) - 1,
-        max(0, math.ceil(0.95 * len(sorted_times)) - 1)
-    ) if sorted_times else 0
-
-    cpu_percent = None
-    memory_percent = None
-    try:
-        import psutil
-        cpu_percent = psutil.cpu_percent(interval=0.2)
-        memory_percent = psutil.virtual_memory().percent
-    except ImportError:
-        pass
-
-    summary_row = {
-        "Waktu Pengujian": pd.Timestamp.now().strftime("%d %b %Y, %H:%M:%S"),
-        "Pengguna Bersamaan": concurrent_users,
-        "Total Request": len(all_results),
-        "Berhasil": success_count,
-        "Gagal": failed_count,
-        "Rata-rata Response (s)": statistics.mean(response_times) if response_times else 0,
-        "P95 Response (s)": sorted_times[p95_index] if sorted_times else 0,
-        "Durasi Total (s)": total_duration,
-        "Throughput (req/s)": len(all_results) / total_duration if total_duration else 0,
-        "Error Rate (%)": (failed_count / len(all_results) * 100) if all_results else 0,
-        "CPU (%)": cpu_percent,
-        "RAM (%)": memory_percent,
-    }
-    return summary_row, all_results
-
-
-def normalize_steps(raw_steps):
-    """Mengubah data workflow dari JSON/list menjadi list of dict."""
-    if isinstance(raw_steps, str):
-        try:
-            raw_steps = json.loads(raw_steps)
-        except (json.JSONDecodeError, TypeError):
-            return []
-
-    if isinstance(raw_steps, dict):
-        raw_steps = [raw_steps]
-
-    if not isinstance(raw_steps, list):
-        return []
-
-    return [step for step in raw_steps if isinstance(step, dict)]
-
-
-def show_workflow_details(rows):
-    """Menampilkan hanya detail workflow yang benar-benar tersedia."""
-    workflow_rows = []
-
-    for row in rows:
-        steps = normalize_steps(row.get("workflow_steps", []))
-        if steps:
-            workflow_rows.append((row.get("website_name", "Website"), steps))
-
-    if not workflow_rows:
-        st.info(
-            "Belum ada detail langkah workflow yang tersimpan. "
-            "Detail akan muncul setelah website dengan workflow aktif diperiksa."
-        )
-        return
-
-    for website_name, steps in workflow_rows:
-        with st.expander(f"Detail workflow — {website_name}", expanded=False):
-            step_df = pd.DataFrame(steps)
-            st.dataframe(
-                step_df,
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    "step": "Langkah",
-                    "action": "Aksi",
-                    "status": "Hasil",
-                    "duration": st.column_config.NumberColumn(
-                        "Durasi (detik)", format="%.2f"
-                    ),
-                    "message": "Keterangan",
-                },
-            )
-
-
-def make_display_dataframe(rows, columns, labels):
-    df = pd.DataFrame(rows)
-    available = [column for column in columns if column in df.columns]
-    if df.empty or not available:
-        return pd.DataFrame()
-    return df[available].rename(columns=labels)
 
 
 # =========================================================
@@ -444,8 +296,8 @@ with st.sidebar:
 
     st.divider()
     st.caption(
-        "Monitoring berkala dijalankan melalui worker.py "
-        "pada terminal terpisah."
+        "Monitoring berkala tetap berjalan saat dashboard ditutup, "
+        "selama worker aktif."
     )
 
 
@@ -453,17 +305,6 @@ with st.sidebar:
 # DATA TERBARU
 # =========================================================
 
-summary = get_summary()
-latest = get_latest_results()
-history = get_history()
-
-# Urutkan data terbaru ke terlama agar waktu pengecekan mudah dibaca.
-latest = sorted(
-    latest,
-    key=lambda row: pd.to_datetime(row.get("checked_at"), errors="coerce", utc=True),
-    reverse=True,
-) if latest else []
-history_display_df = prepare_history_dataframe(history)
 registered_websites = load_websites()
 
 
@@ -481,181 +322,7 @@ tab_dashboard, tab_websites, tab_history, tab_performance = st.tabs(
 # =========================================================
 
 with tab_dashboard:
-    st.markdown("## Ringkasan Monitoring")
-    st.caption("Gambaran kondisi website berdasarkan hasil pemeriksaan terakhir.")
-
-    st.markdown("### Metrik Monitoring")
-
-    period_options = {
-        "1 Jam Terakhir": 1,
-        "24 Jam Terakhir": 24,
-        "7 Hari Terakhir": 24 * 7,
-        "30 Hari Terakhir": 24 * 30,
-        "Semua Data": None,
-    }
-
-    selected_period = st.selectbox(
-        "Periode perhitungan metrik",
-        options=list(period_options.keys()),
-        index=4,
-        key="dashboard_metrics_period",
-    )
-
-    dashboard_history = filter_history(
-        history,
-        hours=period_options[selected_period],
-    )
-
-    metrics = calculate_metrics(dashboard_history)
-
-    if metrics["total_checks"] == 0:
-        st.info(
-            "Belum ada data pengecekan pada periode ini. "
-            "Pilih periode lain atau jalankan monitoring."
-        )
-
-    
-    st.markdown("### Ringkasan Kondisi Website")
-
-    metric_cols = st.columns(5)
-
-    metric_cols[0].metric(
-        "Website Terpantau",
-        summary.get("total", 0),
-    )
-
-    metric_cols[1].metric(
-        "ONLINE",
-        summary.get("online", 0),
-    )
-
-    metric_cols[2].metric(
-        "SLOW",
-        summary.get("slow", 0),
-    )
-
-    metric_cols[3].metric(
-        "ERROR",
-        summary.get("error", 0),
-    )
-
-    metric_cols[4].metric(
-        "Rata-rata Respons HTTP",
-        display_seconds(summary.get("avg_response")),
-    )
-
-    extra_cols = st.columns(2)
-
-    extra_cols[0].metric(
-        "Rata-rata Page Load",
-        display_seconds(summary.get("avg_page_load")),
-    )
-
-    extra_cols[1].metric(
-        "Rata-rata Durasi Workflow",
-        display_seconds(summary.get("avg_workflow")),
-    )
-
-
-    st.divider()
-    st.markdown("### Status Website Terbaru")
-
-    if latest:
-        latest_columns = [
-            "website_name",
-            "checked_at",
-            "http_status",
-            "response_time",
-            "status",
-            "page_load_time",
-            "workflow_duration",
-            "workflow_status",
-            "message",
-        ]
-        latest_labels = {
-            "website_name": "Nama Website",
-            "checked_at": "Waktu Pengecekan",
-            "http_status": "HTTP",
-            "response_time": "Response (s)",
-            "status": "Status HTTP",
-            "page_load_time": "Page Load (s)",
-            "workflow_duration": "Workflow (s)",
-            "workflow_status": "Status Workflow",
-            "message": "Keterangan",
-        }
-
-        latest_df = make_display_dataframe(latest, latest_columns, latest_labels)
-        if "Waktu Pengecekan" in latest_df.columns:
-            latest_df["Waktu Pengecekan"] = latest_df["Waktu Pengecekan"].apply(format_check_time)
-        st.dataframe(
-            latest_df,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "Response (s)": st.column_config.NumberColumn(format="%.2f"),
-                "Page Load (s)": st.column_config.NumberColumn(format="%.2f"),
-                "Workflow (s)": st.column_config.NumberColumn(format="%.2f"),
-            },
-        )
-
-        st.markdown("### Detail Workflow Terbaru")
-        show_workflow_details(latest)
-    else:
-        st.info(
-            "Belum ada hasil monitoring. Tambahkan website, "
-            "kemudian jalankan pengecekan pertama."
-        )
-
-
-    st.divider()
-    st.markdown("### Grafik Response Time")
-
-    if dashboard_history:
-        hist_df = pd.DataFrame(dashboard_history)
-
-        if {"checked_at", "response_time", "website_name"}.issubset(hist_df.columns):
-            hist_df["checked_at"] = pd.to_datetime(
-                hist_df["checked_at"], errors="coerce"
-            )
-            hist_df["response_time"] = pd.to_numeric(
-                hist_df["response_time"], errors="coerce"
-            )
-            hist_df = hist_df.dropna(
-                subset=["checked_at", "response_time"]
-            ).sort_values("checked_at")
-
-            if not hist_df.empty:
-                fig = px.line(
-                    hist_df,
-                    x="checked_at",
-                    y="response_time",
-                    color="website_name",
-                    markers=True,
-                    labels={
-                        "checked_at": "Waktu Pengecekan",
-                        "response_time": "Response Time (detik)",
-                        "website_name": "Website",
-                    },
-                )
-                fig.update_layout(
-                    height=390,
-                    margin=dict(l=15, r=15, t=25, b=15),
-                    legend_title_text="Website",
-                    hovermode="x unified",
-                )
-                fig.update_traces(
-                    line=dict(width=2.5),
-                    marker=dict(size=6)
-                )
-                st.plotly_chart(fig, use_container_width=True)
-            else:
-                st.info("Belum ada data response time pada periode yang dipilih.")
-        else:
-            st.info("Data riwayat belum memiliki kolom yang diperlukan untuk grafik.")
-    else:
-        st.info("Belum ada data pemeriksaan pada periode yang dipilih.")
-
-
+    render_dashboard()
 
 
 # =========================================================
@@ -882,28 +549,42 @@ with tab_history:
         "menganalisis perubahan performa website."
     )
 
-    if not history_display_df.empty:
-        # Filter agar riwayat lebih mudah ditelusuri.
-        filter_col1, filter_col2 = st.columns([2, 1])
-        website_names = ["Semua Website"]
-        if "website_name" in history_display_df.columns:
-            website_names += sorted(history_display_df["website_name"].dropna().astype(str).unique().tolist())
-        selected_history_website = filter_col1.selectbox(
-            "Filter website", website_names, key="history_website_filter"
+    today = datetime.now(ZoneInfo("Asia/Jakarta")).date()
+    start_col, end_col, limit_col = st.columns([1, 1, 1])
+    start_date = start_col.date_input(
+        "Tanggal mulai", value=today - timedelta(days=6), key="history_start_date",
+    )
+    end_date = end_col.date_input(
+        "Tanggal akhir", value=today, key="history_end_date",
+        help="Termasuk seluruh hasil pemeriksaan pada tanggal akhir, berdasarkan WIB.",
+    )
+    history_limit = limit_col.selectbox(
+        "Batas jumlah data", [25, 50, 100, 250, 500], index=2, key="history_limit",
+    )
+    filter_col1, filter_col2 = st.columns([2, 1])
+    selected_history_website = filter_col1.selectbox(
+        "Filter website", ["Semua Website", *get_history_website_names()], key="history_website_filter",
+    )
+    search_text = filter_col2.text_input(
+        "Cari status / keterangan", placeholder="Contoh: ONLINE", key="history_search",
+    )
+    filtered_df = pd.DataFrame()
+    matched_count = 0
+    if start_date > end_date:
+        st.error("Tanggal mulai harus sebelum atau sama dengan tanggal akhir.")
+    else:
+        history_rows, matched_count = query_history(
+            start_date, end_date, limit=history_limit,
+            website_name=None if selected_history_website == "Semua Website" else selected_history_website,
+            search=search_text,
         )
-        search_text = filter_col2.text_input(
-            "Cari status / keterangan", placeholder="Contoh: ONLINE", key="history_search"
+        filtered_df = prepare_history_dataframe(history_rows)
+        st.caption(
+            f"Menampilkan {len(filtered_df)} dari {matched_count} catatan yang sesuai filter "
+            f"· {start_date:%d/%m/%Y} – {end_date:%d/%m/%Y} (WIB) "
+            f"· Maksimal {history_limit} data terbaru."
         )
-
-        filtered_df = history_display_df.copy()
-        if selected_history_website != "Semua Website" and "website_name" in filtered_df.columns:
-            filtered_df = filtered_df[filtered_df["website_name"] == selected_history_website]
-        if search_text.strip():
-            searchable = filtered_df.astype(str).apply(
-                lambda column: column.str.contains(search_text.strip(), case=False, na=False)
-            ).any(axis=1)
-            filtered_df = filtered_df[searchable]
-
+    if not filtered_df.empty:
         history_columns = [
             "website_name", "checked_at", "http_status", "response_time",
             "status", "page_load_time", "workflow_duration", "workflow_status",
@@ -923,7 +604,6 @@ with tab_history:
         available_columns = [column for column in history_columns if column in filtered_df.columns]
         display_df = filtered_df[available_columns].rename(columns=history_labels)
 
-        st.caption(f"Menampilkan {len(display_df)} dari {len(history_display_df)} catatan. Urutan: terbaru ke terlama.")
         st.dataframe(
             display_df,
             use_container_width=True,
@@ -936,7 +616,7 @@ with tab_history:
         )
 
         st.markdown("### Unduh Data Riwayat")
-        st.caption("Unduh data sesuai filter yang sedang dipilih. File berisi catatan monitoring, bukan data rahasia konfigurasi.")
+        st.caption("Unduhan mengikuti rentang tanggal, filter website, pencarian, dan batas jumlah data yang tampil di tabel.")
         export_df = filtered_df.copy()
         export_df = export_df.rename(columns=history_labels)
         export_csv = export_df.to_csv(index=False).encode("utf-8-sig")
@@ -963,21 +643,21 @@ with tab_history:
             download_col2.warning("Ekspor Excel membutuhkan openpyxl. Jalankan: pip install openpyxl")
 
         with st.expander("Lihat informasi teknis tambahan", expanded=False):
-            extra_columns = ["workflow_final_url", "workflow_page_title", "workflow_message"]
+            extra_columns = ["final_url", "page_title", "workflow_message"]
             available_extra = [column for column in extra_columns if column in filtered_df.columns]
             if available_extra:
                 extra_df = filtered_df[available_extra].rename(
                     columns={
-                        "workflow_final_url": "URL Akhir",
-                        "workflow_page_title": "Judul Halaman",
+                        "final_url": "URL Akhir",
+                        "page_title": "Judul Halaman",
                         "workflow_message": "Keterangan Workflow",
                     }
                 )
                 st.dataframe(extra_df, use_container_width=True, hide_index=True)
             else:
                 st.caption("Belum ada informasi teknis tambahan.")
-    else:
-        st.info("Belum ada riwayat pengujian.")
+    elif start_date <= end_date:
+        st.info("Tidak ada riwayat yang sesuai dengan rentang tanggal dan filter yang dipilih.")
 
     st.divider()
     st.caption(
@@ -995,22 +675,27 @@ with tab_history:
 with tab_performance:
     st.markdown("## Pengujian Performa Aplikasi")
     st.caption(
-        "Pengujian HTTP untuk mengamati respons aplikasi lokal ketika menerima "
-        "permintaan secara bersamaan."
+        "Uji waktu respons dan keberhasilan akses website yang terdaftar di monitoring, "
+        "termasuk website asli di internet."
     )
 
-    st.warning(
-        "Demi keamanan, pengujian dibatasi ke localhost (127.0.0.1 / localhost). "
-        "Jangan arahkan pengujian beban ke website publik seperti SKM atau DPRD "
-        "tanpa izin tertulis."
-    )
-
-    test_url = st.text_input(
-        "URL aplikasi lokal yang diuji",
-        value="http://127.0.0.1:8501",
-        help="Gunakan alamat aplikasi yang sedang berjalan di komputer ini. Sesuaikan port jika Streamlit memakai port lain.",
-        key="performance_test_url",
-    )
+    performance_sites = {
+        site["id"]: site for site in load_websites() if site.get("enabled", True)
+    }
+    selected_test_site = None
+    test_url = ""
+    if performance_sites:
+        test_site_id = st.selectbox(
+            "Website yang diuji",
+            options=list(performance_sites),
+            format_func=lambda site_id: performance_sites[site_id]["name"],
+            key="performance_test_site",
+        )
+        selected_test_site = performance_sites[test_site_id]
+        test_url = selected_test_site["url"].strip()
+        st.markdown(f"**URL target:** `{test_url}`")
+    else:
+        st.info("Tambahkan atau aktifkan website melalui tab Kelola Website sebelum menjalankan pengujian.")
 
     load_col1, load_col2 = st.columns(2)
     with load_col1:
@@ -1019,7 +704,7 @@ with tab_performance:
             "Pengguna virtual bersamaan",
             min_value=1,
             max_value=20,
-            value=5,
+            value=1,
             step=1,
             key="load_users",
         )
@@ -1027,12 +712,12 @@ with tab_performance:
             "Request per pengguna",
             min_value=1,
             max_value=10,
-            value=3,
+            value=1,
             step=1,
             key="load_requests",
         )
         st.caption("Mengukur respons saat beban normal yang ditentukan diberikan secara bersamaan.")
-        run_load = st.button("Jalankan Load Testing", use_container_width=True, key="run_load_test")
+        run_load = st.button("Jalankan Load Testing", use_container_width=True, key="run_load_test", disabled=not performance_sites)
 
     with load_col2:
         st.markdown("### Stress Testing")
@@ -1047,11 +732,11 @@ with tab_performance:
             step=1,
             key="stress_requests",
         )
-        run_stress = st.button("Jalankan Stress Testing", use_container_width=True, key="run_stress_test")
+        run_stress = st.button("Jalankan Stress Testing", use_container_width=True, key="run_stress_test", disabled=not performance_sites)
 
     if run_load or run_stress:
-        if not is_local_test_url(test_url):
-            st.error("URL pengujian harus menggunakan localhost atau 127.0.0.1.")
+        if not valid_performance_url(test_url):
+            st.error("URL website harus berupa alamat HTTP/HTTPS yang valid. Perbaiki URL melalui Kelola Website.")
         elif run_stress and stress_max < stress_start:
             st.error("Batas pengguna harus lebih besar atau sama dengan jumlah pengguna awal.")
         else:
@@ -1078,9 +763,11 @@ with tab_performance:
                 summary_row, detail_rows = execute_http_load(
                     test_url.strip(), users, per_user
                 )
+                summary_row["Website"] = selected_test_site["name"]
                 summary_row["Jenis Pengujian"] = mode
                 all_summaries.append(summary_row)
                 for detail in detail_rows:
+                    detail["Website"] = selected_test_site["name"]
                     detail["Jenis Pengujian"] = mode
                     detail["Pengguna Bersamaan"] = users
                 all_details.extend(detail_rows)
@@ -1094,6 +781,7 @@ with tab_performance:
     if saved_summary:
         st.divider()
         st.markdown(f"### Hasil {st.session_state.get('performance_mode', 'Pengujian')}")
+        st.caption(f"Hasil tersimpan untuk {saved_summary[0].get('Website', 'target sebelumnya')} · {saved_summary[0].get('URL Target', 'URL belum tercatat')}")
         results_df = pd.DataFrame(saved_summary)
         st.dataframe(
             results_df,
@@ -1149,8 +837,8 @@ with tab_performance:
 
     st.divider()
     st.caption(
-        "Catatan metodologi: pengujian ini mengirim HTTP GET ke endpoint lokal. "
-        "Hasilnya mengukur lapisan HTTP aplikasi, bukan simulasi browser penuh "
-        "atau pengujian interaksi WebSocket Streamlit. Jalankan secara bertahap "
-        "dan hentikan jika komputer menjadi tidak responsif."
+        "Pengujian mengirim HTTP GET ke URL website yang dipilih. Waktu respons "
+        "mencakup koneksi dari mesin penguji ke website target; pengujian ini tidak "
+        "menjalankan alur browser. CPU dan RAM server target memerlukan integrasi "
+        "monitoring server dan tidak diukur dari dashboard ini."
     )
