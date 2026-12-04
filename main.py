@@ -46,81 +46,176 @@ cfg = load_app_config()
 st.markdown(
     """
     <style>
+    /* Executive Command Center Theme */
+    .stApp {
+        background: linear-gradient(180deg, #F8FAFC 0%, #F1F5F9 100%);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        .stApp {
+            background: linear-gradient(180deg, #0B1120 0%, #0F172A 100%);
+        }
+    }
+
     header[data-testid="stHeader"] {
-        height: 2rem;
-        min-height: 2rem;
+        height: 1.9rem;
+        min-height: 1.9rem;
         background: transparent;
     }
 
     .block-container {
-        padding-top: 0.55rem;
+        padding-top: 0.45rem;
         padding-bottom: 0.8rem;
-        padding-left: 1.2rem;
-        padding-right: 1.2rem;
-        max-width: 1760px;
+        padding-left: 1.25rem;
+        padding-right: 1.25rem;
+        max-width: 1780px;
     }
 
     [data-testid="stSidebar"] {
-        border-right: 1px solid rgba(128, 128, 128, 0.18);
+        border-right: 1px solid rgba(148, 163, 184, 0.22);
     }
 
-    [data-testid="stSidebar"] .block-container {
-        padding-top: 0.8rem;
+    [data-testid="stSidebarHeader"] {
+        height: 2.2rem;
+        min-height: 2.2rem;
+        padding-bottom: 0;
     }
 
-    .sidebar-brand {
-        padding: 0.55rem 0.7rem;
-        border-radius: 10px;
-        margin-bottom: 0.5rem;
-        border: 1px solid rgba(40, 110, 180, 0.25);
-        background: linear-gradient(115deg, rgba(40, 110, 180, 0.16), rgba(40, 110, 180, 0.04));
+    [data-testid="stSidebarUserContent"] {
+        padding-top: 0.2rem;
+        padding-bottom: 0.6rem;
     }
 
-    .sidebar-brand-title {
-        font-size: 1.05rem;
-        font-weight: 750;
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+        gap: 0.9rem;
+    }
+
+    [data-testid="stSidebar"] hr {
+        margin: 0.3rem 0;
+    }
+
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        font-size: 1.1rem;
+        line-height: 1.5;
+        padding: 0.2rem 0 0.35rem 0;
         margin: 0;
-        line-height: 1.2;
     }
 
-    .sidebar-brand-sub {
-        font-size: 0.74rem;
-        opacity: 0.72;
-        margin: 0.15rem 0 0 0;
-        line-height: 1.2;
+    [data-testid="stSidebar"] [data-testid="stRadio"] {
+        margin-top: 0.9rem;
     }
 
-    /* Tighter vertical gaps and container padding for zero-scroll 9-chart view */
+    [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {
+        gap: 0.55rem;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+        line-height: 1.5;
+    }
+
+    /* Bento Grid Cards */
     section.main [data-testid="stVerticalBlock"] {
-        gap: 0.35rem;
+        gap: 0.38rem;
+    }
+
+    section.main [data-testid="stVerticalBlockBorderWrapper"] {
+        border-radius: 14px !important;
+        border: 1px solid rgba(148, 163, 184, 0.24) !important;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+
+    section.main [data-testid="stVerticalBlockBorderWrapper"]:hover {
+        border-color: rgba(99, 102, 241, 0.38) !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
     }
 
     section.main [data-testid="stVerticalBlockBorderWrapper"] > div {
-        padding: 0.38rem 0.55rem;
+        padding: 0.42rem 0.65rem;
     }
 
+    /* Executive Top Title & Live Badge */
+    .exec-topbar {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+    }
+
+    .exec-title {
+        font-size: 1.08rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #0F172A;
+    }
+
+    .live-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        padding: 0.14rem 0.52rem;
+        border-radius: 999px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        background: rgba(16, 185, 129, 0.12);
+        color: #059669;
+        border: 1px solid rgba(16, 185, 129, 0.28);
+    }
+
+    .live-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #10B981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
+    }
+
+    .exec-time {
+        font-size: 0.73rem;
+        color: #64748B;
+        font-weight: 500;
+    }
+
+    /* Color-Accented Executive KPI Strip */
     .kpi-strip {
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 0.4rem;
-        margin: 0.1rem 0 0.15rem 0;
+        gap: 0.45rem;
+        margin: 0.08rem 0 0.14rem 0;
     }
 
     .kpi-pill {
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        border-radius: 8px;
-        padding: 0.28rem 0.55rem;
-        background: rgba(128, 128, 128, 0.045);
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 11px;
+        padding: 0.34rem 0.65rem 0.34rem 0.75rem;
+        background: #FFFFFF;
+        box-shadow: 0 1px 6px rgba(15, 23, 42, 0.035);
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         gap: 0.35rem;
     }
 
+    .kpi-pill::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        border-radius: 4px 0 0 4px;
+        background: var(--kpi-accent, #4F46E5);
+    }
+
     .kpi-pill-label {
-        font-size: 0.74rem;
+        font-size: 0.73rem;
         font-weight: 600;
-        opacity: 0.78;
+        color: #475569;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -128,33 +223,58 @@ st.markdown(
 
     .kpi-pill-val {
         font-size: 0.98rem;
-        font-weight: 750;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--kpi-color, #0F172A);
         white-space: nowrap;
     }
 
+    /* Bento Chart Header */
     .chart-card-head {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         gap: 0.4rem;
-        margin: 0 0 0.1rem 0;
-        line-height: 1.15;
+        margin: 0 0 0.08rem 0;
+        line-height: 1.2;
+    }
+
+    .chart-card-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        min-width: 0;
+    }
+
+    .chart-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.65rem;
+        font-weight: 800;
+        padding: 0.1rem 0.36rem;
+        border-radius: 6px;
+        background: var(--badge-bg, rgba(79, 70, 229, 0.10));
+        color: var(--badge-fg, #4F46E5);
     }
 
     .chart-card-title {
-        font-size: 0.8rem;
-        font-weight: 700;
+        font-size: 0.81rem;
+        font-weight: 750;
+        color: #0F172A;
         margin: 0;
         white-space: nowrap;
     }
 
     .chart-card-sub {
-        font-size: 0.69rem;
-        opacity: 0.66;
+        font-size: 0.68rem;
+        font-weight: 500;
+        color: #64748B;
+        padding: 0.08rem 0.4rem;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.12);
         margin: 0;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 
     div[data-testid="stTabs"] button {
@@ -162,7 +282,7 @@ st.markdown(
     }
 
     div[data-testid="stDataFrame"] {
-        border: 1px solid rgba(128, 128, 128, 0.16);
+        border: 1px solid rgba(148, 163, 184, 0.22);
         border-radius: 10px;
         overflow: hidden;
     }
@@ -176,36 +296,6 @@ st.markdown(
     div.stFormSubmitButton > button {
         border-radius: 9px;
         font-weight: 600;
-    }
-
-    /* Left sidebar navigation menu styling */
-    [data-testid="stSidebar"] div[role="radiogroup"] {
-        gap: 0.3rem;
-    }
-
-    [data-testid="stSidebar"] div[role="radiogroup"] > label {
-        width: 100%;
-        padding: 0.55rem 0.85rem;
-        border-radius: 10px;
-        border: 1px solid transparent;
-        transition: background-color 0.15s ease, border-color 0.15s ease;
-        cursor: pointer;
-    }
-
-    [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-        background: rgba(40, 110, 180, 0.10);
-        border-color: rgba(40, 110, 180, 0.22);
-    }
-
-    [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
-    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
-        background: rgba(40, 110, 180, 0.18);
-        border-color: rgba(40, 110, 180, 0.45);
-        font-weight: 600;
-    }
-
-    [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
-        display: none;
     }
 
     </style>
@@ -379,20 +469,12 @@ with monitoring_job["lock"]:
     is_monitoring_running = bool(monitoring_job["running"])
 
 with st.sidebar:
-    st.markdown(
-        """
-        <div class="sidebar-brand">
-            <div class="sidebar-brand-title">🌐 Website Monitoring</div>
-            <div class="sidebar-brand-sub">HTTP & Browser Workflow Monitor</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.markdown("##### 📌 Menu")
+    st.markdown("### 🌐 Website Monitoring")
+
     if st.session_state.get("active_menu") not in MENU_ITEMS:
         st.session_state["active_menu"] = MENU_ITEMS[0]
     selected_menu = st.radio(
-        "Menu Navigasi",
+        "Menu",
         MENU_ITEMS,
         key="active_menu",
         label_visibility="collapsed",
@@ -436,8 +518,7 @@ with st.sidebar:
                 st.session_state["last_single_result"] = single_result
                 st.session_state["monitoring_status_msg"] = (
                     "success",
-                    f"Pengecekan {single_result.get('website_name', 'website')} selesai. "
-                    "Hasil ditampilkan pada menu Dashboard.",
+                    f"Pengecekan {single_result.get('website_name', 'website')} selesai.",
                 )
             else:
                 st.session_state["monitoring_status_msg"] = (
@@ -446,9 +527,8 @@ with st.sidebar:
                 )
             st.rerun()
 
-        st.markdown("## ⚙️ Kontrol Monitoring")
         interval = cfg.get("monitoring_interval", 300)
-        st.caption(f"Interval worker: setiap {interval} detik")
+        st.markdown(f"**⚙️ Kontrol Monitoring** · <span style='font-size:0.75rem;opacity:0.65'>setiap {interval} dtk</span>", unsafe_allow_html=True)
 
         active_websites = [
             site for site in load_websites()
@@ -493,16 +573,15 @@ with st.sidebar:
 
         status_msg = st.session_state.get("monitoring_status_msg")
         if status_msg and not running:
-            level, text = status_msg
+            level, text_msg = status_msg
             if level == "success":
-                st.success(text)
+                st.success(text_msg)
             elif level == "warning":
-                st.warning(text)
+                st.warning(text_msg)
             else:
-                st.error(text)
+                st.error(text_msg)
 
-        st.divider()
-        st.markdown("### 🔎 Cek Website Tertentu")
+        st.markdown("**🔎 Cek Website Tertentu**")
 
         if active_websites:
             website_options = {
@@ -515,6 +594,7 @@ with st.sidebar:
                 format_func=lambda site_id: website_options[site_id],
                 key="single_website_selector",
                 disabled=running,
+                label_visibility="collapsed",
             )
 
             if st.button(
@@ -535,11 +615,7 @@ with st.sidebar:
 
     render_monitoring_controls()
 
-    st.divider()
-    st.caption(
-        "Monitoring berkala tetap berjalan saat dashboard ditutup, "
-        "selama worker aktif."
-    )
+    st.caption("Worker tetap berjalan otomatis saat dashboard ditutup.")
 
 
 # =========================================================

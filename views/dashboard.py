@@ -1,4 +1,4 @@
-"""Zero-scroll compact executive monitoring dashboard with a 3x3 9-chart grid."""
+"""Executive C-Level Bento monitoring dashboard with a zero-scroll 3x3 9-chart grid."""
 
 import html
 import json
@@ -14,10 +14,11 @@ from config.settings import load_app_config, load_websites
 from database.db import get_history
 
 
+# Harmonious Modern Executive Palette (Emerald · Indigo · Violet · Amber · Rose · Slate)
 STATE_COLORS = {
-    "Normal": "#16805D",
-    "Lambat": "#D97706",
-    "Bermasalah": "#DC2626",
+    "Normal": "#10B981",
+    "Lambat": "#F59E0B",
+    "Bermasalah": "#F43F5E",
     "Data terlambat": "#64748B",
     "Belum diperiksa": "#94A3B8",
 }
@@ -36,6 +37,8 @@ PERIODS = {
     "Semua data": None,
 }
 CHART_HEIGHT = 156
+GRID_COLOR = "rgba(148, 163, 184, 0.16)"
+AXIS_FONT = dict(size=10, color="#64748B")
 
 
 def percent(value):
@@ -62,7 +65,7 @@ def short_host(url: str) -> str:
         return url
 
 
-def short_name(name: str, limit: int = 16) -> str:
+def short_name(name: str, limit: int = 17) -> str:
     return name if len(name) <= limit else name[: limit - 1] + "…"
 
 
@@ -97,10 +100,13 @@ def finding(item):
     return "Akses website dan pemeriksaan alur pengguna normal."
 
 
-def _card_header(title: str, subtitle: str):
+def _card_header(num: str, title: str, subtitle: str, accent_fg: str = "#4F46E5", accent_bg: str = "rgba(79,70,229,0.10)"):
     st.markdown(
         f'<div class="chart-card-head">'
+        f'<span class="chart-card-left">'
+        f'<span class="chart-badge" style="--badge-fg:{accent_fg};--badge-bg:{accent_bg}">{html.escape(num)}</span>'
         f'<span class="chart-card-title">{html.escape(title)}</span>'
+        f'</span>'
         f'<span class="chart-card-sub">{html.escape(subtitle)}</span>'
         f'</div>',
         unsafe_allow_html=True,
@@ -123,30 +129,66 @@ def _compact_layout(
             yanchor="middle",
             y=0.5,
             xanchor="left",
-            x=0.98,
+            x=0.96,
             title=None,
-            font=dict(size=9.5),
+            font=dict(size=9.5, color="#475569"),
             itemwidth=30,
         )
         if legend_side == "right"
         else dict(
             orientation="h",
             yanchor="bottom",
-            y=1.0,
+            y=1.01,
             xanchor="right",
             x=1.0,
             title=None,
-            font=dict(size=9.5),
+            font=dict(size=9.5, color="#475569"),
         )
     )
     fig.update_layout(
         height=height,
         margin=dict(l=left, r=right, t=top, b=bottom),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         showlegend=show_legend,
-        font=dict(size=10),
+        font=dict(family="Inter, system-ui, -apple-system, sans-serif", size=10, color="#334155"),
         legend=legend_cfg,
+        hoverlabel=dict(
+            bgcolor="#0F172A",
+            font_size=11,
+            font_color="#F8FAFC",
+            bordercolor="#334155",
+        ),
     )
     return fig
+
+
+def _style_cartesian_axes(fig, x_grid: bool = False, y_grid: bool = True):
+    fig.update_xaxes(
+        showgrid=x_grid,
+        gridcolor=GRID_COLOR,
+        gridwidth=1,
+        griddash="dot",
+        zeroline=False,
+        showline=False,
+        tickfont=AXIS_FONT,
+    )
+    fig.update_yaxes(
+        showgrid=y_grid,
+        gridcolor=GRID_COLOR,
+        gridwidth=1,
+        griddash="dot",
+        zeroline=False,
+        showline=False,
+        tickfont=AXIS_FONT,
+    )
+
+
+def _time_tickformat(frame: pd.DataFrame) -> str:
+    if frame.empty:
+        return "%H:%M"
+    span_hours = (frame["Waktu"].max() - frame["Waktu"].min()).total_seconds() / 3600.0
+    return "%H:%M" if span_hours <= 36 else "%d %b"
 
 
 def chart_frame(model):
@@ -194,117 +236,154 @@ def _choose_bucket_rule(frame: pd.DataFrame) -> tuple[str, str]:
 
 
 # =========================================================
-# 9 COMPACT CHARTS (ZERO-SCROLL 3x3 GRID)
+# 9 EXECUTIVE BENTO CHARTS (ZERO-SCROLL 3x3 GRID)
 # =========================================================
 
 def _chart_1_current_state_donut(model):
     with st.container(border=True):
-        _card_header("1. Kondisi Website", "Status terkini")
+        _card_header("01", "Kesehatan Layanan", "Status saat ini", "#059669", "rgba(16,185,129,0.12)")
         order = ["Normal", "Lambat", "Bermasalah", "Data terlambat", "Belum diperiksa"]
         short_labels = {
-            "Normal": "Normal",
+            "Normal": "Sehat",
             "Lambat": "Lambat",
-            "Bermasalah": "Error",
+            "Bermasalah": "Gangguan",
             "Data terlambat": "Terlambat",
             "Belum diperiksa": "Belum Cek",
         }
-        color_map = {short_labels[k]: v for k, v in STATE_COLORS.items()}
-        data = [
-            {"Status": short_labels[s], "Jumlah": model["counts"].get(s, 0)}
+        items = [
+            (short_labels[s], model["counts"].get(s, 0), STATE_COLORS[s], 0.04 if s == "Bermasalah" else 0.0)
             for s in order
             if model["counts"].get(s, 0) > 0
         ]
-        if not data:
+        if not items:
             st.caption("Belum ada data.")
             return
-        df = pd.DataFrame(data)
-        fig = px.pie(
-            df, names="Status", values="Jumlah", hole=0.58,
-            color="Status", color_discrete_map=color_map,
-        )
-        fig.update_traces(textinfo="value", textfont_size=10)
+
+        healthy_pct = round(model["counts"].get("Normal", 0) / max(model["active_count"], 1) * 100)
+        fig = go.Figure(go.Pie(
+            labels=[i[0] for i in items],
+            values=[i[1] for i in items],
+            hole=0.68,
+            pull=[i[3] for i in items],
+            sort=False,
+            direction="clockwise",
+            marker=dict(
+                colors=[i[2] for i in items],
+                line=dict(color="#FFFFFF", width=2.5),
+            ),
+            textinfo="value",
+            textfont=dict(size=10, color="#FFFFFF", weight="bold"),
+            hovertemplate="<b>%{label}</b>: %{value} website (%{percent})<extra></extra>",
+        ))
         fig.add_annotation(
-            text=f"<b>{model['counts'].get('Normal', 0)}/{model['active_count']}</b>",
-            showarrow=False, x=0.5, y=0.5, font=dict(size=12),
+            text=(
+                f"<b style='font-size:15px;color:#0F172A'>{healthy_pct}%</b>"
+                f"<br><span style='font-size:9px;color:#64748B'>{model['counts'].get('Normal', 0)}/{model['active_count']} Sehat</span>"
+            ),
+            showarrow=False, x=0.5, y=0.5,
         )
-        _compact_layout(fig, legend_side="right", top=4, bottom=4, left=2, right=4)
+        _compact_layout(fig, legend_side="right", top=4, bottom=4, left=2, right=6)
         st.plotly_chart(fig, width="stretch", key="c1_state_donut", config={"displayModeBar": False})
 
 
 def _chart_2_http_code_breakdown(frame: pd.DataFrame):
     with st.container(border=True):
-        _card_header("2. Kode Respons HTTP", "Klasifikasi status")
+        _card_header("02", "Klasifikasi Respons HTTP", "Kode status", "#4F46E5", "rgba(79,70,229,0.12)")
         if frame.empty:
             st.caption("Belum ada pemeriksaan.")
             return
 
         def _classify_code(code):
             if pd.isna(code):
-                return "SSL/Err"
+                return "SSL/Timeout"
             c = int(code)
             if 200 <= c < 300:
-                return "2xx"
+                return "2xx OK"
             if 300 <= c < 400:
-                return "3xx"
+                return "3xx Redirect"
             if 400 <= c < 500:
-                return "4xx"
-            return "5xx"
+                return "4xx Klien"
+            return "5xx Server"
 
-        cats = ["2xx", "3xx", "4xx", "5xx", "SSL/Err"]
+        cats = ["2xx OK", "3xx Redirect", "4xx Klien", "5xx Server", "SSL/Timeout"]
         colors = {
-            "2xx": "#16805D",
-            "3xx": "#2563EB",
-            "4xx": "#D97706",
-            "5xx": "#DC2626",
-            "SSL/Err": "#991B1B",
+            "2xx OK": "#10B981",
+            "3xx Redirect": "#6366F1",
+            "4xx Klien": "#F59E0B",
+            "5xx Server": "#F43F5E",
+            "SSL/Timeout": "#FB7185",
         }
         counts = frame["Kode HTTP"].map(_classify_code).value_counts()
         df = pd.DataFrame([{"Kode": k, "Jumlah": int(counts.get(k, 0))} for k in cats if counts.get(k, 0) > 0])
-        fig = px.bar(
-            df, x="Kode", y="Jumlah", color="Kode",
-            text="Jumlah", color_discrete_map=colors,
-        )
-        fig.update_traces(textposition="outside", cliponaxis=False, textfont_size=10)
+        total_cnt = max(int(df["Jumlah"].sum()), 1)
+
+        fig = go.Figure(go.Bar(
+            x=df["Kode"],
+            y=df["Jumlah"],
+            marker=dict(
+                color=[colors[k] for k in df["Kode"]],
+                cornerradius=6,
+            ),
+            text=[f"{v}" for v in df["Jumlah"]],
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=10, color="#334155", weight="bold"),
+            customdata=[round(v / total_cnt * 100, 1) for v in df["Jumlah"]],
+            hovertemplate="<b>%{x}</b><br>Jumlah: %{y} (%{customdata}%)<extra></extra>",
+        ))
         max_y = max(int(df["Jumlah"].max()), 1)
-        fig.update_yaxes(range=[0, max_y * 1.32], title=None, nticks=4)
+        _style_cartesian_axes(fig, x_grid=False, y_grid=True)
+        fig.update_yaxes(range=[0, max_y * 1.34], title=None, nticks=4)
         fig.update_xaxes(title=None, tickangle=0)
-        _compact_layout(fig, show_legend=False, top=12, bottom=4)
+        _compact_layout(fig, show_legend=False, top=14, bottom=4, left=6, right=8)
         st.plotly_chart(fig, width="stretch", key="c2_http_codes", config={"displayModeBar": False})
 
 
 def _chart_3_workflow_donut(frame: pd.DataFrame):
     with st.container(border=True):
-        _card_header("3. Alur Browser", "Simulasi Playwright")
+        _card_header("03", "Simulasi Alur Browser", "Playwright E2E", "#7C3AED", "rgba(124,58,237,0.12)")
         if frame.empty:
             st.caption("Belum ada data.")
             return
         wf_counts = frame["Alur pengguna"].value_counts()
-        order = [("PASS", "PASS", "#16805D"), ("FAIL", "FAIL", "#DC2626"), ("SKIPPED", "SKIP", "#94A3B8")]
-        rows = [{"Status": label, "Jumlah": int(wf_counts.get(raw, 0)), "Warna": col} for raw, label, col in order if wf_counts.get(raw, 0) > 0]
-        if not rows:
+        order = [("PASS", "Berhasil", "#8B5CF6", 0.0), ("FAIL", "Gagal", "#F43F5E", 0.04), ("SKIPPED", "Lewati", "#CBD5E1", 0.0)]
+        items = [(label, int(wf_counts.get(raw, 0)), col, pull) for raw, label, col, pull in order if wf_counts.get(raw, 0) > 0]
+        if not items:
             st.caption("Belum diuji.")
             return
-        df = pd.DataFrame(rows)
         total_tested = int(wf_counts.get("PASS", 0) + wf_counts.get("FAIL", 0))
         pass_pct = f"{wf_counts.get('PASS', 0) / total_tested * 100:.0f}%" if total_tested else "—"
-        fig = px.pie(
-            df, names="Status", values="Jumlah", hole=0.58,
-            color="Status",
-            color_discrete_map={r["Status"]: r["Warna"] for r in rows},
-        )
-        fig.update_traces(textinfo="value", textfont_size=10)
+
+        fig = go.Figure(go.Pie(
+            labels=[i[0] for i in items],
+            values=[i[1] for i in items],
+            hole=0.68,
+            pull=[i[3] for i in items],
+            sort=False,
+            direction="clockwise",
+            marker=dict(
+                colors=[i[2] for i in items],
+                line=dict(color="#FFFFFF", width=2.5),
+            ),
+            textinfo="value",
+            textfont=dict(size=10, color="#FFFFFF", weight="bold"),
+            hovertemplate="<b>Alur %{label}</b>: %{value} uji (%{percent})<extra></extra>",
+        ))
         fig.add_annotation(
-            text=f"<b>{pass_pct}</b>",
-            showarrow=False, x=0.5, y=0.5, font=dict(size=12),
+            text=(
+                f"<b style='font-size:15px;color:#0F172A'>{pass_pct}</b>"
+                f"<br><span style='font-size:9px;color:#64748B'>E2E PASS</span>"
+            ),
+            showarrow=False, x=0.5, y=0.5,
         )
-        _compact_layout(fig, legend_side="right", top=4, bottom=4, left=2, right=4)
+        _compact_layout(fig, legend_side="right", top=4, bottom=4, left=2, right=6)
         st.plotly_chart(fig, width="stretch", key="c3_workflow_donut", config={"displayModeBar": False})
 
 
 def _chart_4_response_trend_agg(frame: pd.DataFrame):
     with st.container(border=True):
         rule, rule_label = _choose_bucket_rule(frame)
-        _card_header("4. Tren Respons (s)", f"Avg & P95 / {rule_label}")
+        _card_header("04", "Tren Waktu Respons", f"Avg & P95 / {rule_label}", "#0284C7", "rgba(14,165,233,0.12)")
         resp = frame.copy()
         resp["val"] = pd.to_numeric(resp["Respons (dtk)"], errors="coerce")
         resp = resp[resp["val"].ge(0) & resp["val"].lt(float("inf"))]
@@ -325,26 +404,30 @@ def _chart_4_response_trend_agg(frame: pd.DataFrame):
         fig.add_trace(go.Scatter(
             x=grouped["Waktu"], y=grouped["P95"].round(3),
             mode="lines+markers", name="P95",
-            line=dict(color="#D97706", width=1.5, dash="dot"),
-            marker=dict(size=4),
+            fill="tozeroy", fillcolor="rgba(245, 158, 11, 0.06)",
+            line=dict(color="#F59E0B", width=1.8, dash="dot", shape="spline", smoothing=0.75),
+            marker=dict(size=5, color="#F59E0B", line=dict(width=1.2, color="#FFFFFF")),
+            hovertemplate="P95: <b>%{y:.2f}s</b><br>%{x|%d %b %H:%M}<extra></extra>",
         ))
         fig.add_trace(go.Scatter(
             x=grouped["Waktu"], y=grouped["Avg"].round(3),
-            mode="lines+markers", name="Avg",
-            fill="tozeroy", fillcolor="rgba(37, 99, 235, 0.12)",
-            line=dict(color="#2563EB", width=2),
-            marker=dict(size=4),
+            mode="lines+markers", name="Rata-rata",
+            fill="tozeroy", fillcolor="rgba(79, 70, 229, 0.16)",
+            line=dict(color="#4F46E5", width=2.4, shape="spline", smoothing=0.75),
+            marker=dict(size=5.5, color="#4F46E5", line=dict(width=1.4, color="#FFFFFF")),
+            hovertemplate="Rata-rata: <b>%{y:.2f}s</b><br>%{x|%d %b %H:%M}<extra></extra>",
         ))
-        fig.update_yaxes(rangemode="tozero", title=None, nticks=4)
-        fig.update_xaxes(title=None, nticks=5)
-        _compact_layout(fig, top=18, bottom=4)
+        _style_cartesian_axes(fig, x_grid=False, y_grid=True)
+        fig.update_yaxes(rangemode="tozero", title=None, ticksuffix="s", nticks=4)
+        fig.update_xaxes(title=None, tickformat=_time_tickformat(resp), nticks=5)
+        _compact_layout(fig, top=18, bottom=4, left=6, right=8)
         st.plotly_chart(fig, width="stretch", key="c4_resp_trend", config={"displayModeBar": False})
 
 
 def _chart_5_incident_volume_trend(frame: pd.DataFrame):
     with st.container(border=True):
         rule, rule_label = _choose_bucket_rule(frame)
-        _card_header("5. Tren Pemeriksaan", f"Volume / {rule_label}")
+        _card_header("05", "Dinamika Pemeriksaan", f"Volume / {rule_label}", "#059669", "rgba(16,185,129,0.12)")
         if frame.empty:
             st.caption("Belum ada riwayat.")
             return
@@ -355,53 +438,69 @@ def _chart_5_incident_volume_trend(frame: pd.DataFrame):
             .reset_index(name="Jumlah")
         )
         grouped = grouped[grouped["Jumlah"] > 0]
-        fig = px.bar(
-            grouped, x="Waktu", y="Jumlah", color="Kondisi",
-            color_discrete_map=STATE_COLORS,
-            category_orders={"Kondisi": ["Normal", "Lambat", "Bermasalah"]},
-        )
-        fig.update_layout(barmode="stack")
+        fig = go.Figure()
+        for state_name, label_id in [("Normal", "Sehat"), ("Lambat", "Lambat"), ("Bermasalah", "Gangguan")]:
+            sub = grouped[grouped["Kondisi"] == state_name]
+            if sub.empty:
+                continue
+            fig.add_trace(go.Bar(
+                x=sub["Waktu"],
+                y=sub["Jumlah"],
+                name=label_id,
+                marker=dict(color=STATE_COLORS[state_name], cornerradius=4),
+                hovertemplate=f"<b>{label_id}</b>: %{{y}} cek<br>%{{x|%d %b %H:%M}}<extra></extra>",
+            ))
+        fig.update_layout(barmode="stack", bargap=0.25)
+        _style_cartesian_axes(fig, x_grid=False, y_grid=True)
         fig.update_yaxes(title=None, nticks=4)
-        fig.update_xaxes(title=None, nticks=5)
-        _compact_layout(fig, top=18, bottom=4)
+        fig.update_xaxes(title=None, tickformat=_time_tickformat(frame), nticks=5)
+        _compact_layout(fig, top=18, bottom=4, left=6, right=8)
         st.plotly_chart(fig, width="stretch", key="c5_incident_trend", config={"displayModeBar": False})
 
 
 def _chart_6_latency_buckets(frame: pd.DataFrame):
     with st.container(border=True):
-        _card_header("6. Sebaran Latensi", "Durasi HTTP")
+        _card_header("06", "Distribusi Kecepatan", "Bucket latensi", "#0D9488", "rgba(20,184,166,0.12)")
         resp = pd.to_numeric(frame["Respons (dtk)"], errors="coerce").dropna() if not frame.empty else pd.Series(dtype=float)
         resp = resp[resp.ge(0) & resp.lt(float("inf"))]
         if resp.empty:
             st.caption("Belum ada data durasi.")
             return
         bins = [-0.001, 0.5, 1.0, 3.0, 5.0, float("inf")]
-        labels = ["<0.5s", "0.5-1s", "1-3s", "3-5s", ">5s"]
-        palette = ["#16805D", "#0D9488", "#2563EB", "#D97706", "#DC2626"]
+        labels = ["<0.5s", "0.5–1s", "1–3s", "3–5s", ">5s"]
+        palette = ["#10B981", "#14B8A6", "#6366F1", "#F59E0B", "#F43F5E"]
         bucketed = pd.cut(resp, bins=bins, labels=labels).value_counts().reindex(labels, fill_value=0)
-        df = pd.DataFrame({"Rentang": labels, "Jumlah": bucketed.values})
-        fig = px.bar(
-            df, x="Rentang", y="Jumlah", color="Rentang",
-            text="Jumlah",
-            color_discrete_map=dict(zip(labels, palette)),
-        )
-        fig.update_traces(textposition="outside", cliponaxis=False, textfont_size=10)
-        fig.update_yaxes(range=[0, max(int(df["Jumlah"].max()), 1) * 1.32], title=None, nticks=4)
+        vals = [int(v) for v in bucketed.values]
+        total_v = max(sum(vals), 1)
+
+        fig = go.Figure(go.Bar(
+            x=labels,
+            y=vals,
+            marker=dict(color=palette, cornerradius=6),
+            text=[str(v) for v in vals],
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=10, color="#334155", weight="bold"),
+            customdata=[round(v / total_v * 100, 1) for v in vals],
+            hovertemplate="Rentang <b>%{x}</b><br>%{y} pemeriksaan (%{customdata}%)<extra></extra>",
+        ))
+        _style_cartesian_axes(fig, x_grid=False, y_grid=True)
+        fig.update_yaxes(range=[0, max(max(vals), 1) * 1.34], title=None, nticks=4)
         fig.update_xaxes(title=None, tickangle=0)
-        _compact_layout(fig, show_legend=False, top=12, bottom=4)
+        _compact_layout(fig, show_legend=False, top=14, bottom=4, left=6, right=8)
         st.plotly_chart(fig, width="stretch", key="c6_latency_dist", config={"displayModeBar": False})
 
 
 def _chart_7_top_slowest_sites(model):
     with st.container(border=True):
-        _card_header("7. Top 5 Terlambat", "Rata-rata HTTP (s)")
+        _card_header("07", "Top 5 Respons Terlambat", "Rata-rata HTTP", "#D97706", "rgba(245,158,11,0.14)")
         rows = []
         for item in model["snapshots"]:
             avg = item["metrics"].get("avg_response")
             if avg is None:
                 continue
             rows.append({
-                "Label": short_name(item["label"], 15),
+                "Label": short_name(item["label"], 16),
                 "Website": item["label"],
                 "URL": (item["site"].get("url") or "-").strip(),
                 "Respons": float(avg),
@@ -411,22 +510,34 @@ def _chart_7_top_slowest_sites(model):
             st.caption("Belum ada data.")
             return
         df = pd.DataFrame(rows).sort_values("Respons", ascending=False).head(5).iloc[::-1]
-        fig = px.bar(
-            df, x="Respons", y="Label", orientation="h",
-            color="Kondisi", color_discrete_map=STATE_COLORS,
-            text=df["Respons"].map(lambda v: f"{v:.2f}s"),
-            hover_data={"Website": True, "URL": True, "Label": False, "Respons": ":.2f"},
-        )
-        fig.update_traces(textposition="outside", cliponaxis=False, textfont_size=9.5)
-        fig.update_xaxes(range=[0, max(float(df["Respons"].max()) * 1.32, 0.5)], title=None, nticks=4)
+        bar_colors = [
+            "#F43F5E" if r["Kondisi"] == "Bermasalah"
+            else "#F59E0B" if r["Kondisi"] == "Lambat" or r["Respons"] >= 3.0
+            else "#0EA5E9"
+            for _, r in df.iterrows()
+        ]
+        fig = go.Figure(go.Bar(
+            x=df["Respons"],
+            y=df["Label"],
+            orientation="h",
+            marker=dict(color=bar_colors, cornerradius=5),
+            text=[f"{v:.2f}s" for v in df["Respons"]],
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#334155", weight="bold"),
+            customdata=list(zip(df["Website"], df["URL"], df["Kondisi"])),
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Rata-rata: <b>%{x:.2f}s</b> (%{customdata[2]})<extra></extra>",
+        ))
+        _style_cartesian_axes(fig, x_grid=True, y_grid=False)
+        fig.update_xaxes(range=[0, max(float(df["Respons"].max()) * 1.34, 0.5)], title=None, ticksuffix="s", nticks=4)
         fig.update_yaxes(title=None)
-        _compact_layout(fig, show_legend=False, top=6, bottom=4, right=28)
+        _compact_layout(fig, show_legend=False, top=6, bottom=4, left=6, right=30)
         st.plotly_chart(fig, width="stretch", key="c7_top_slow", config={"displayModeBar": False})
 
 
 def _chart_8_http_vs_pageload(frame: pd.DataFrame):
     with st.container(border=True):
-        _card_header("8. HTTP vs Browser Load", "Top 5 beban (s)")
+        _card_header("08", "HTTP vs Muat Browser", "Top 5 beban penuh", "#6366F1", "rgba(99,102,241,0.12)")
         if frame.empty:
             st.caption("Belum ada data.")
             return
@@ -443,31 +554,34 @@ def _chart_8_http_vs_pageload(frame: pd.DataFrame):
             return
         agg["SortKey"] = agg[["PageLoad", "HTTP"]].max(axis=1)
         agg = agg.sort_values("SortKey", ascending=False).head(5).iloc[::-1]
-        agg["Label"] = agg["Website"].map(lambda s: short_name(s, 15))
+        agg["Label"] = agg["Website"].map(lambda s: short_name(s, 16))
 
         fig = go.Figure()
         fig.add_trace(go.Bar(
             y=agg["Label"], x=agg["HTTP"].fillna(0).round(2),
-            name="HTTP", orientation="h", marker_color="#2563EB",
+            name="HTTP", orientation="h",
+            marker=dict(color="#38BDF8", cornerradius=4),
             customdata=list(zip(agg["Website"], agg["URL"])),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>HTTP: %{x:.2f}s<extra></extra>",
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>HTTP: <b>%{x:.2f}s</b><extra></extra>",
         ))
         fig.add_trace(go.Bar(
             y=agg["Label"], x=agg["PageLoad"].fillna(0).round(2),
-            name="Browser", orientation="h", marker_color="#7C3AED",
+            name="Browser", orientation="h",
+            marker=dict(color="#6366F1", cornerradius=4),
             customdata=list(zip(agg["Website"], agg["URL"])),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Browser: %{x:.2f}s<extra></extra>",
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Browser Load: <b>%{x:.2f}s</b><extra></extra>",
         ))
-        fig.update_layout(barmode="group")
-        fig.update_xaxes(title=None, nticks=4)
+        fig.update_layout(barmode="group", bargap=0.22)
+        _style_cartesian_axes(fig, x_grid=True, y_grid=False)
+        fig.update_xaxes(title=None, ticksuffix="s", nticks=4)
         fig.update_yaxes(title=None)
-        _compact_layout(fig, top=18, bottom=4)
+        _compact_layout(fig, top=18, bottom=4, left=6, right=10)
         st.plotly_chart(fig, width="stretch", key="c8_http_vs_load", config={"displayModeBar": False})
 
 
 def _chart_9_top_errors_by_site(model):
     with st.container(border=True):
-        _card_header("9. Top 5 Gangguan", "Gagal HTTP & Alur")
+        _card_header("09", "Top 5 Insiden Website", "Gagal HTTP & Alur", "#E11D48", "rgba(244,63,94,0.12)")
         rows = []
         for item in model["snapshots"]:
             m = item["metrics"]
@@ -475,7 +589,7 @@ def _chart_9_top_errors_by_site(model):
             wf_err = int(m.get("workflow_fail", 0))
             if http_err + wf_err > 0:
                 rows.append({
-                    "Label": short_name(item["label"], 15),
+                    "Label": short_name(item["label"], 16),
                     "Website": item["label"],
                     "URL": (item["site"].get("url") or "-").strip(),
                     "HTTP": http_err,
@@ -486,8 +600,8 @@ def _chart_9_top_errors_by_site(model):
             fig = go.Figure(go.Indicator(
                 mode="number",
                 value=0,
-                number={"font": {"size": 32, "color": "#16805D"}},
-                title={"text": "0 Gangguan Tercatat", "font": {"size": 11}},
+                number={"font": {"size": 32, "color": "#10B981"}},
+                title={"text": "Zero Incident · Semua Terkendali", "font": {"size": 11, "color": "#64748B"}},
             ))
             _compact_layout(fig, show_legend=False, top=14, bottom=6)
             st.plotly_chart(fig, width="stretch", key="c9_zero_errors", config={"displayModeBar": False})
@@ -497,20 +611,27 @@ def _chart_9_top_errors_by_site(model):
         fig = go.Figure()
         fig.add_trace(go.Bar(
             y=df["Label"], x=df["HTTP"], name="HTTP",
-            orientation="h", marker_color="#DC2626",
+            orientation="h",
+            marker=dict(color="#F43F5E", cornerradius=4),
             customdata=list(zip(df["Website"], df["URL"])),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Gagal HTTP: %{x}<extra></extra>",
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Gagal HTTP: <b>%{x}x</b><extra></extra>",
         ))
         fig.add_trace(go.Bar(
             y=df["Label"], x=df["Alur"], name="Alur",
-            orientation="h", marker_color="#D97706",
+            orientation="h",
+            marker=dict(color="#FB923C", cornerradius=4),
+            text=[f" {tot}x" for tot in df["Total"]],
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#334155", weight="bold"),
             customdata=list(zip(df["Website"], df["URL"])),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Gagal Alur: %{x}<extra></extra>",
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Gagal Alur: <b>%{x}x</b><extra></extra>",
         ))
-        fig.update_layout(barmode="stack")
-        fig.update_xaxes(title=None, nticks=4)
+        fig.update_layout(barmode="stack", bargap=0.25)
+        _style_cartesian_axes(fig, x_grid=True, y_grid=False)
+        fig.update_xaxes(range=[0, max(int(df["Total"].max()) * 1.25, 2)], title=None, nticks=4)
         fig.update_yaxes(title=None)
-        _compact_layout(fig, top=18, bottom=4)
+        _compact_layout(fig, top=18, bottom=4, left=6, right=26)
         st.plotly_chart(fig, width="stretch", key="c9_top_errors", config={"displayModeBar": False})
 
 
@@ -683,8 +804,8 @@ def render_dashboard():
         st.info("Belum ada website aktif. Tambahkan atau aktifkan website melalui menu Kelola Website.")
         return
 
-    # Baris kontrol ultra-ringkas tanpa label tinggi (hemat ruang vertikal)
-    t_col, p_col, s_col, r_col = st.columns([1.25, 0.95, 2.1, 0.45], vertical_alignment="center", gap="small")
+    # Baris kontrol eksekutif ultra-ringkas
+    t_col, p_col, s_col, r_col = st.columns([1.45, 0.9, 1.95, 0.42], vertical_alignment="center", gap="small")
     period = p_col.selectbox(
         "Periode analisis",
         list(PERIODS),
@@ -712,30 +833,38 @@ def render_dashboard():
     current_m = model["metrics"]
 
     t_col.markdown(
-        f"**📊 Executive Dashboard** · <span style='font-size:0.76rem;opacity:0.72'>{timestamp(model['latest_time'])}</span>",
+        f'<div class="exec-topbar">'
+        f'<span class="exec-title">Executive Overview</span>'
+        f'<span class="live-badge"><span class="live-dot"></span>LIVE</span>'
+        f'<span class="exec-time">{timestamp(model["latest_time"])}</span>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
-    # Strip 6 KPI satu baris hemat tinggi (~34px)
+    # Strip 6 KPI beraksen warna semantik
+    action_accent = "#F43F5E" if attention > 0 else "#10B981"
+    action_text = "#E11D48" if attention > 0 else "#059669"
     kpi_items = [
-        ("Normal", f"{counts['Normal']}/{model['active_count']}"),
-        ("Perlu Tindakan", str(attention)),
-        ("Akses HTTP", percent(current_m["access_success_rate"])),
-        ("Avg Respons", seconds(current_m["avg_response"])),
-        ("Lambat", percent(current_m["slow_rate"])),
-        ("Browser PASS", percent(current_m["workflow_success_rate"])),
+        ("🟢 Layanan Sehat", f"{counts['Normal']}/{model['active_count']}", "#10B981", "#059669"),
+        ("🚨 Perlu Tindakan", str(attention), action_accent, action_text),
+        ("🌐 Akses HTTP", percent(current_m["access_success_rate"]), "#4F46E5", "#3730A3"),
+        ("⚡ Avg Respons", seconds(current_m["avg_response"]), "#0EA5E9", "#0369A1"),
+        ("⏱️ Rasio Lambat", percent(current_m["slow_rate"]), "#F59E0B", "#B45309"),
+        ("🧭 Browser PASS", percent(current_m["workflow_success_rate"]), "#8B5CF6", "#6D28D9"),
     ]
     pills_html = "".join(
-        f'<div class="kpi-pill"><span class="kpi-pill-label">{label}</span>'
-        f'<span class="kpi-pill-val">{val}</span></div>'
-        for label, val in kpi_items
+        f'<div class="kpi-pill" style="--kpi-accent:{accent};--kpi-color:{fg}">'
+        f'<span class="kpi-pill-label">{label}</span>'
+        f'<span class="kpi-pill-val">{val}</span>'
+        f'</div>'
+        for label, val, accent, fg in kpi_items
     )
     st.markdown(f'<div class="kpi-strip">{pills_html}</div>', unsafe_allow_html=True)
 
-    # Grid 3x3 (9 Chart langsung tampil penuh dalam 1 layar tanpa scroll)
+    # Grid Bento 3x3 (9 Chart tampil penuh dalam 1 layar tanpa scroll)
     render_charts(model)
 
-    # Detail & Tindak lanjut tetap tersedia di bawah lipatan layar
+    # Detail & Tindak lanjut tetap tersedia rapi di bawah
     with st.expander(
         f"🚨 Prioritas Tindak Lanjut ({sum(1 for i in model['snapshots'] if i['state'] != 'Normal')}) · "
         f"📋 Perbandingan & Detail ({len(model['snapshots'])} Website)",
