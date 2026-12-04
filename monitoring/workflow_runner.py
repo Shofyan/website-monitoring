@@ -46,7 +46,7 @@ def run_workflow(steps: list, timeout_ms: int = 15000) -> dict:
                         if action == "open":
                             navigation_started = time.perf_counter()
 
-                            page.goto(
+                            response = page.goto(
                                 step["url"],
                                 wait_until=step.get("wait_until", "load"),
                                 timeout=timeout_ms
@@ -59,6 +59,11 @@ def run_workflow(steps: list, timeout_ms: int = 15000) -> dict:
 
                             final_url = page.url
                             page_title = page.title()
+
+                            if response is not None and response.status >= 400:
+                                raise RuntimeError(
+                                    f"HTTP {response.status} saat membuka halaman: {final_url}"
+                                )
 
                         elif action == "fill":
                             page.locator(

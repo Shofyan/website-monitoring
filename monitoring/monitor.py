@@ -8,6 +8,7 @@ from config.settings import load_app_config, load_websites
 from monitoring.http_checker import check_http
 from monitoring.workflow_runner import run_workflow
 from database.repository import save_result
+from database.db import get_alert_state, update_alert_state
 from notifications.telegram_bot import send_alert
 
 
@@ -83,15 +84,48 @@ def check_one_website(site: dict, cfg: dict) -> dict:
     # 5. Simpan hasil ke database
     save_result(result)
 
-    # 6. Kirim Telegram jika ada masalah
-    if cfg.get("telegram_enabled", False):
-        if (
-            result["status"] in ("ERROR", "SLOW")
-            or result["workflow_status"] == "FAIL"
-        ):
-            send_alert(result)
+    # 6. Kelola notifikasi Telegram agar tidak berulang
+    is_problem = (
+        result["status"] in ("ERROR", "SLOW")
+        or result["workflow_status"] == "FAIL"
+    )
 
-    return result
+    alert_state = get_alert_state(result["website_id"])
+
+    already_alerting = (
+        alert_state is not None
+        and bool(alert_state["is_alerting"])
+    )
+
+    if is_problem:
+        # Kirim notifikasi hanya jika gangguan baru terdeteksi.
+        if (
+            cfg.get("telegram_enabled", False)
+            and not already_alerting
+        ):
+            alert_sent = send_alert(result)
+
+            # Simpan status gangguan hanya jika Telegram berhasil.
+            if alert_sent:
+                update_alert_state(
+                    website_id=result["website_id"],
+                    is_alerting=True,
+                    last_alert_status=(
+                        f'{result["status"]} / '
+                        f'{result["workflow_status"]}'
+                    ),
+                    updated_at=result["checked_at"]
+                )
+
+    else:
+        # Jika website sudah pulih, reset status gangguan.
+        if already_alerting:
+            update_alert_state(
+                website_id=result["website_id"],
+                is_alerting=False,
+                last_alert_status=None,
+                updated_at=result["checked_at"]
+            )
 
 
 def run_single_check(website_id: str) -> dict:

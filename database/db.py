@@ -75,6 +75,15 @@ def init_db():
                     ADD COLUMN {column_name} {column_type}
                     """
                 )
+        # Tabel untuk menyimpan status gangguan Telegram.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS alert_states (
+                website_id TEXT PRIMARY KEY,
+                is_alerting INTEGER NOT NULL DEFAULT 0,
+                last_alert_status TEXT,
+                updated_at TEXT
+            )
+        """)
 
         conn.commit()
 
@@ -96,19 +105,31 @@ def get_latest_results():
     return [dict(row) for row in rows]
 
 
-def get_history(limit=500):
+def get_history(limit=None):
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT *
-            FROM monitoring_results
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (limit,)
-        ).fetchall()
 
-    return [dict(row) for row in rows][::-1]
+        if limit is None:
+            rows = conn.execute("""
+                SELECT *
+                FROM monitoring_results
+                ORDER BY id ASC
+            """).fetchall()
+
+        else:
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM monitoring_results
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,)
+            ).fetchall()
+
+            rows = rows[::-1]
+
+    return [dict(row) for row in rows]
+
 
 
 def get_summary():
@@ -118,26 +139,106 @@ def get_summary():
 
     online = sum(
         1 for result in latest
-        if result["status"] == "ONLINE"
+        if result.get("status") == "ONLINE"
+    )
+
+    slow = sum(
+        1 for result in latest
+        if result.get("status") == "SLOW"
     )
 
     errors = sum(
         1 for result in latest
-        if result["status"] in ("ERROR", "SLOW")
+        if result.get("status") == "ERROR"
     )
 
-    values = [
-        result["response_time"]
+    response_values = [
+        result.get("response_time")
         for result in latest
-        if result["response_time"] is not None
+        if result.get("response_time") is not None
+    ]
+
+    page_load_values = [
+        result.get("page_load_time")
+        for result in latest
+        if result.get("page_load_time") is not None
+    ]
+
+    workflow_values = [
+        result.get("workflow_duration")
+        for result in latest
+        if result.get("workflow_duration") is not None
     ]
 
     return {
         "total": total,
         "online": online,
+        "slow": slow,
         "error": errors,
+
         "avg_response": (
-            sum(values) / len(values)
-            if values else None
+            sum(response_values) / len(response_values)
+            if response_values else None
+        ),
+
+        "avg_page_load": (
+            sum(page_load_values) / len(page_load_values)
+            if page_load_values else None
+        ),
+
+        "avg_workflow": (
+            sum(workflow_values) / len(workflow_values)
+            if workflow_values else None
         )
     }
+
+    
+def get_alert_state(website_id: str):
+    """Mengambil status gangguan terakhir suatu website."""
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT *
+            FROM alert_states
+            WHERE website_id = ?
+            """,
+            (website_id,)
+        ).fetchone()
+
+    return dict(row) if row else None
+
+
+def update_alert_state(
+    website_id: str,
+    is_alerting: bool,
+    last_alert_status: str = None,
+    updated_at: str = None
+):
+    """Menyimpan status gangguan suatu website."""
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO alert_states (
+                website_id,
+                is_alerting,
+                last_alert_status,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(website_id)
+            DO UPDATE SET
+                is_alerting = excluded.is_alerting,
+                last_alert_status = excluded.last_alert_status,
+                updated_at = excluded.updated_at
+            """,
+            (
+                website_id,
+                int(is_alerting),
+                last_alert_status,
+                updated_at
+            )
+        )
+
+        conn.commit()

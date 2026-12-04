@@ -13,6 +13,8 @@ import streamlit as st
 import math
 
 from config.settings import load_app_config, load_websites, save_websites
+from analytics.metrics import filter_history, calculate_metrics
+
 from database.db import (
     get_history,
     get_latest_results,
@@ -453,7 +455,7 @@ with st.sidebar:
 
 summary = get_summary()
 latest = get_latest_results()
-history = get_history(limit=500)
+history = get_history()
 
 # Urutkan data terbaru ke terlama agar waktu pengecekan mudah dibaca.
 latest = sorted(
@@ -482,41 +484,78 @@ with tab_dashboard:
     st.markdown("## Ringkasan Monitoring")
     st.caption("Gambaran kondisi website berdasarkan hasil pemeriksaan terakhir.")
 
-    last_result = st.session_state.get("last_single_result")
-    if last_result:
-        with st.container(border=True):
-            result_title = last_result.get("website_name", "Website")
-            st.markdown(f"#### Hasil pengecekan terakhir — {result_title}")
-            result_cols = st.columns(5)
-            result_cols[0].metric("Status", last_result.get("status", "-"))
-            result_cols[1].metric("HTTP", last_result.get("http_status", "-"))
-            result_cols[2].metric("HTTP response", display_seconds(last_result.get("response_time")))
-            result_cols[3].metric("Page load", display_seconds(last_result.get("page_load_time")))
-            result_cols[4].metric("Workflow", last_result.get("workflow_status", "SKIPPED"))
-            st.caption(last_result.get("message", ""))
-            last_steps = normalize_steps(last_result.get("workflow_steps", []))
-            if last_steps:
-                with st.expander("Lihat detail langkah workflow"):
-                    st.dataframe(pd.DataFrame(last_steps), use_container_width=True, hide_index=True)
+    st.markdown("### Metrik Monitoring")
 
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Total Website", summary.get("total", 0))
-    metric_cols[1].metric("Online", summary.get("online", 0))
-    metric_cols[2].metric("Error / Lambat", summary.get("error", 0))
+    period_options = {
+        "1 Jam Terakhir": 1,
+        "24 Jam Terakhir": 24,
+        "7 Hari Terakhir": 24 * 7,
+        "30 Hari Terakhir": 24 * 30,
+        "Semua Data": None,
+    }
+
+    selected_period = st.selectbox(
+        "Periode perhitungan metrik",
+        options=list(period_options.keys()),
+        index=4,
+        key="dashboard_metrics_period",
+    )
+
+    dashboard_history = filter_history(
+        history,
+        hours=period_options[selected_period],
+    )
+
+    metrics = calculate_metrics(dashboard_history)
+
+    if metrics["total_checks"] == 0:
+        st.info(
+            "Belum ada data pengecekan pada periode ini. "
+            "Pilih periode lain atau jalankan monitoring."
+        )
+
+    
+    st.markdown("### Ringkasan Kondisi Website")
+
+    metric_cols = st.columns(5)
+
+    metric_cols[0].metric(
+        "Website Terpantau",
+        summary.get("total", 0),
+    )
+
+    metric_cols[1].metric(
+        "ONLINE",
+        summary.get("online", 0),
+    )
+
+    metric_cols[2].metric(
+        "SLOW",
+        summary.get("slow", 0),
+    )
+
     metric_cols[3].metric(
+        "ERROR",
+        summary.get("error", 0),
+    )
+
+    metric_cols[4].metric(
         "Rata-rata Respons HTTP",
         display_seconds(summary.get("avg_response")),
     )
 
     extra_cols = st.columns(2)
+
     extra_cols[0].metric(
         "Rata-rata Page Load",
         display_seconds(summary.get("avg_page_load")),
     )
+
     extra_cols[1].metric(
         "Rata-rata Durasi Workflow",
         display_seconds(summary.get("avg_workflow")),
     )
+
 
     st.divider()
     st.markdown("### Status Website Terbaru")
@@ -567,11 +606,13 @@ with tab_dashboard:
             "kemudian jalankan pengecekan pertama."
         )
 
+
     st.divider()
     st.markdown("### Grafik Response Time")
 
-    if history:
-        hist_df = pd.DataFrame(history)
+    if dashboard_history:
+        hist_df = pd.DataFrame(dashboard_history)
+
         if {"checked_at", "response_time", "website_name"}.issubset(hist_df.columns):
             hist_df["checked_at"] = pd.to_datetime(
                 hist_df["checked_at"], errors="coerce"
@@ -602,14 +643,19 @@ with tab_dashboard:
                     legend_title_text="Website",
                     hovermode="x unified",
                 )
-                fig.update_traces(line=dict(width=2.5), marker=dict(size=6))
+                fig.update_traces(
+                    line=dict(width=2.5),
+                    marker=dict(size=6)
+                )
                 st.plotly_chart(fig, use_container_width=True)
             else:
-                st.info("Belum ada data response time yang dapat digambarkan.")
+                st.info("Belum ada data response time pada periode yang dipilih.")
         else:
             st.info("Data riwayat belum memiliki kolom yang diperlukan untuk grafik.")
     else:
-        st.info("Grafik akan muncul setelah pengecekan pertama.")
+        st.info("Belum ada data pemeriksaan pada periode yang dipilih.")
+
+
 
 
 # =========================================================
